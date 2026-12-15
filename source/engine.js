@@ -15,7 +15,7 @@ const CRYSTALS = [[0.25, '0.25 mana/s · chip crystal'], [0.5, '0.5 mana/s · sh
 const QUALITY = [['crude', 'Crude · ×2'], ['poor', 'Poor · ×4'], ['normal', 'Normal · ×8'], ['fine', 'Fine · ×16'], ['exquisite', 'Exquisite · ×32']];
 const QMULT = { crude: 2, poor: 4, normal: 8, fine: 16, exquisite: 32 }, QGP = { crude: 100, poor: 300, normal: 1200, fine: 5000, exquisite: 20000 }, QNAME = { crude: 'Crude', poor: 'Poor', normal: 'Normal', fine: 'Fine', exquisite: 'Exquisite' };
 const isTrig = t => t === 'switch' || t === 'sigswitch' || t === 'smarttrig';
-const COOLABLE = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit'];
+const COOLABLE = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit', 'psensor', 'csensor', 'ssensor'];
 const HEAT_SHARE = { crude: 0.40, poor: 0.30, normal: 0.20, fine: 0.15, exquisite: 0.10 };   // share of the extra mana a dragon system makes that turns to heat: better organs run cooler
 const heatShare = q => HEAT_SHARE[q] != null ? HEAT_SHARE[q] : 0.2;
 const ATTUNE = { organ: 'charged', venting: 'frozen', ignition: 'heated' };
@@ -125,6 +125,7 @@ const SPELLS = {
     say: r => `For 1 hour ${r.inner ? 'the pilot sees' : 'you see'} invisible creatures and objects and into the Ethereal Plane.` },
   darkvision: { dur: 28800, name: 'Darkvision', lvl: 2, range: 'Touch', target: 'one willing creature',
     say: r => `${r.target[0].toUpperCase() + r.target.slice(1)} has darkvision out to 60 ft for 8 hours.` },
+  drune: { name: 'Damage Rune', lvl: 0, rune: true, range: '60 ft', target: 'one creature', costs: [1] },
   concussion: { name: 'Concussion', lvl: 0, rune: true, range: 'Self', target: 'varies', costs: [1] },
   discharge: { name: 'Charged Discharge', lvl: 0, rune: true, range: '60 ft', target: 'one creature', costs: [2] },
   frostdis: { name: 'Frost Discharge', lvl: 0, rune: true, range: '60 ft', target: 'one creature', costs: [2] },
@@ -140,6 +141,33 @@ const BUILTIN = Object.assign({}, SPELLS);   // the spells as shipped; edits are
 // ---- custom spells (added by the user; keys start with "x-")
 const DUR_OPTS = [[0, 'Instantaneous'], [6, '1 round'], [60, '1 minute'], [600, '10 minutes'], [3600, '1 hour'], [28800, '8 hours'], [86400, '24 hours']];
 const DTYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+// ---- materials: what sensors can recognise; each keeps a fixed ID that packets and filters use
+const MAT_STATES = ['solid', 'liquid', 'gas'];
+const MAT_CATS = ['metal', 'stone', 'mineral', 'crystal', 'liquid', 'gas', 'other'];
+const MATERIAL_SEED = [
+  ['MAT-IRON', 'Iron', 'solid', 'metal'], ['MAT-STEEL', 'Steel', 'solid', 'metal'], ['MAT-SILVER', 'Silver', 'solid', 'metal'], ['MAT-GOLD', 'Gold', 'solid', 'metal'],
+  ['MAT-COPPER', 'Copper', 'solid', 'metal'], ['MAT-LEAD', 'Lead', 'solid', 'metal'], ['MAT-STONE', 'Stone', 'solid', 'stone'], ['MAT-GLASS', 'Glass', 'solid', 'mineral'],
+  ['MAT-CERAMIC', 'Ceramic', 'solid', 'mineral'], ['MAT-WATER', 'Water', 'liquid', 'liquid'], ['MAT-MANACRYSTAL', 'Mana Crystal', 'solid', 'crystal']].map(([id, name, state, cat]) => ({ id, name, state, cat, notes: '' }));
+const MATERIALS = {};
+function cleanMaterial(x) {
+  if (!x || typeof x !== 'object') return null; const name = String(x.name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40); if (!name) return null;
+  const id = /^MAT-[A-Z0-9-]{1,32}$/.test(String(x.id || '')) ? String(x.id) : 'MAT-' + (name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'X');
+  const o = { id, name, state: MAT_STATES.includes(x.state) ? x.state : 'solid', cat: MAT_CATS.includes(x.cat) ? x.cat : 'other', notes: String(x.notes || '').slice(0, 300) };
+  if (typeof x.updated === 'string' && x.updated.length < 40) o.updated = x.updated; return o;
+}
+// replace the material list; refreshes every material setting on sensors and filters
+function registerMaterials(list) {
+  for (const k of Object.keys(MATERIALS)) delete MATERIALS[k]; const out = [];
+  for (const x of Array.isArray(list) ? list : []) { const o = cleanMaterial(x); if (!o || MATERIALS[o.id]) continue; MATERIALS[o.id] = o; out.push(o); }
+  const opts = Object.values(MATERIALS).sort((a, b) => a.name.localeCompare(b.name)).map(m => [m.id, m.name]);
+  for (const t of ['csensor', 'ssensor']) if (COMP[t]) { const sp = COMP[t].params.mat; sp.opts.length = 0; for (const o of opts.length ? opts : [['MAT-IRON', 'Iron']]) sp.opts.push(o); sp.def = sp.opts[0][0]; }
+  return out;
+}
+const matName = id => (MATERIALS[id] && MATERIALS[id].name) || id || '?';
+const SENSE_RANGES = [[30, '30 ft'], [60, '60 ft'], [120, '120 ft'], [300, '300 ft']];
+const SENSE_GP = { 30: 50, 60: 140, 120: 400, 300: 1600 };
+const SENSE_STEP = { 30: 0, 60: 1, 120: 2, 300: 3 };
+const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 const SAVES = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
 const txt = (v, n, d) => { const s = String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); return s || d; };
 const int = (v, lo, hi, d) => { const n = Math.round(+v); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -261,7 +289,7 @@ const coreEl = [['none', 'Plain core (no element)'], ['life', 'White slime core 
 // which pins accept logic signals (true = every pin)
 // every input pin takes one wire, except on logic parts, whose gate inputs may gather several lines
 function singlePin(c) { return !!(c && COMP[c.type] && COMP[c.type].cat !== 'Logic'); }
-const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, delay: true, counter: true, sequencer: true, smarttrig: true };
+const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, tlock: ['target'], delay: true, counter: true, sequencer: true, smarttrig: true };
 const CHARGE_RULES = [['all', 'Every charge that reaches it'], ['exact', 'Exactly the set number'], ['upto', 'Up to the set number (wielder chooses)']];
 const STATS = [['str', 'Strength', true], ['dex', 'Dexterity', true], ['con', 'Constitution', true], ['int', 'Intelligence', false], ['wis', 'Wisdom', false], ['cha', 'Charisma', false]];
 const STAT_NAME = Object.fromEntries(STATS.map(([k, n]) => [k, n])), STAT_PHYS = Object.fromEntries(STATS.map(([k, , ph]) => [k, ph]));
@@ -270,8 +298,8 @@ const PHIAL_GP = { 14: 25000, 16: 50000, 18: 100000, 20: 200000, 22: 400000, 24:
 const PHIAL_DRAW = { 14: 0.05, 16: 0.075, 18: 0.1, 20: 0.15, 22: 0.2, 24: 0.3, 26: 0.4, 28: 0.5 };
 const fr3 = x => x === Infinity ? 'unlimited' : x < 1 ? String(+(+x).toFixed(3)) : fmt(x);
 const fmtGp = n => Number(n).toLocaleString('en-US');
-const CATS = ['Power', 'Dragon', 'Cooling', 'Flow', 'Logic', 'Spell', 'Modifier', 'Network', 'Emitter', 'Module'];
-const CAT_COLOR = { Cooling: '#69b7ff', Dragon: '#e0613a', Module: '#b07cc6', Power: '#d9a441', Flow: '#8fa3b0', Logic: '#4a4a52', Spell: '#7b5bd6', Modifier: '#3e8e7e', Network: '#3a7bc8', Emitter: '#c8553a' };
+const CATS = ['Power', 'Dragon', 'Cooling', 'Flow', 'Logic', 'Sensor', 'Spell', 'Modifier', 'Network', 'Emitter', 'Module'];
+const CAT_COLOR = { Sensor: '#4fb39a', Cooling: '#69b7ff', Dragon: '#e0613a', Module: '#b07cc6', Power: '#d9a441', Flow: '#8fa3b0', Logic: '#4a4a52', Spell: '#7b5bd6', Modifier: '#3e8e7e', Network: '#3a7bc8', Emitter: '#c8553a' };
 
 const COMP = {
   // ---- power
@@ -350,13 +378,23 @@ const COMP = {
   attuner: { cat: 'Spell', name: 'Core Socket', tag: 'SOCKET', ins: ['in'], outs: ['out'], gp: 12,
     params: { el: P('Socketed core', 'select', 'lightning', coreEl.slice(1)) } },
   resus: { cat: 'Spell', name: 'Resuscitation Rune', tag: 'RESUS', ins: ['in'], outs: ['out'], gp: 20, params: {} },
-  discharge: { cat: 'Spell', name: 'Discharge Rune', tag: 'DISCH', ins: ['in'], outs: ['out'], gp: 60, params: {} },
-  frostrune: { cat: 'Spell', name: 'Frost Rune', tag: 'FROST', ins: ['in'], outs: ['out'], gp: 60, params: {} },
-  flamerune: { cat: 'Spell', name: 'Flame Rune', tag: 'FLAME', ins: ['in'], outs: ['out'], gp: 60, params: {} },
+  discharge: { cat: 'Dragon', name: 'Discharge Rune', tag: 'DISCH', ins: ['in'], outs: ['out'], gp: 60, params: {} },
+  frostrune: { cat: 'Dragon', name: 'Frost Rune', tag: 'FROST', ins: ['in'], outs: ['out'], gp: 60, params: {} },
+  flamerune: { cat: 'Dragon', name: 'Flame Rune', tag: 'FLAME', ins: ['in'], outs: ['out'], gp: 60, params: {} },
   phial: { cat: 'Spell', name: 'Phial', tag: 'PHIAL', ins: ['in'], outs: ['out'], gp: 25000,
     params: { stat: P('Ability', 'select', 'str', STATS.map(([k, n]) => [k, n])), score: P('Sets the score to', 'select', 14, PHIAL_SCORES.map(v => [v, `${v} · ${fmtGp(PHIAL_GP[v])} gp · ${PHIAL_DRAW[v]} mana/s`])) } },
   warmsup: { cat: 'Spell', name: 'Warming Support', tag: 'WARM', ins: ['in'], outs: [], gp: 150, params: {} },
   coolsup: { cat: 'Spell', name: 'Cooling Support', tag: 'CHILL', ins: ['in'], outs: [], gp: 150, params: {} },
+  drune: { cat: 'Spell', name: 'Damage Rune', tag: 'RUNE', ins: ['in'], outs: ['out'], gp: 40,
+    params: { dtype: P('Damage type', 'select', 'fire', [['fire', 'Fire'], ['cold', 'Cold (ice)'], ['lightning', 'Lightning'], ['acid', 'Acid'], ['poison', 'Poison'], ['necrotic', 'Necrotic'], ['radiant', 'Radiant'], ['psychic', 'Psychic'], ['force', 'Force'], ['bludgeoning', 'Bludgeoning'], ['piercing', 'Piercing'], ['slashing', 'Slashing']]) } },
+  tlock: { cat: 'Spell', name: 'Target Lock', tag: 'T-LOCK', ins: ['in', 'target'], outs: ['out'], gp: 30, params: {} },
+  psensor: { cat: 'Sensor', name: 'Pulse Sensor', tag: 'PULSE', ins: ['in', 'cool', 'spell'], outs: ['found'], gp: 50,
+    params: { range: P('Range (line of sight)', 'select', 60, [[30, '30 ft'], [60, '60 ft'], [120, '120 ft']]) } },
+  csensor: { cat: 'Sensor', name: 'Calibrated Sensor', tag: 'CALIB', ins: ['in', 'cool', 'spell'], outs: ['found'], gp: 50,
+    params: { mat: P('Calibrated to', 'select', 'MAT-IRON', [['MAT-IRON', 'Iron']]), through: P('Searches through', 'select', 'none', [['none', 'Nothing (line of sight)'], ['liquid', 'Liquids'], ['gas', 'Gases'], ['solid', 'Solids'], ['liquid+solid', 'Liquids and solids'], ['all', 'Solids, liquids and gases']]),
+      range: P('Range', 'select', 30, SENSE_RANGES) } },
+  ssensor: { cat: 'Sensor', name: 'Sensitive Sensor', tag: 'SENSE', ins: ['in', 'cool', 'spell'], outs: ['found'], gp: 120,
+    params: { mat: P('Looks for creatures carrying', 'select', 'MAT-IRON', [['MAT-IRON', 'Iron']]), range: P('Range', 'select', 30, [[30, '30 ft'], [60, '60 ft']]) } },
   concussion: { cat: 'Spell', name: 'Concussion Rune', tag: 'CONC', ins: ['in'], outs: ['out'], gp: 80, params: {} },
   organ: { cat: 'Dragon', name: 'Discharge System', tag: 'DSCHG', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
@@ -388,7 +426,7 @@ const COMP = {
   router: { cat: 'Network', name: 'Fallback Router', tag: 'ROUTE', ins: ['in'], outs: ['local', 'fallback'], gp: 10, params: {} },
   pktprobe: { cat: 'Network', name: 'Packet Probe', tag: 'PROBE', ins: ['in'], outs: ['out'], gp: 5, params: {} },
   pktfilter: { cat: 'Network', name: 'Packet Filter', tag: 'FILTER', ins: ['in'], outs: ['pass', 'other'], gp: 12,
-    params: { field: P('Checks', 'select', 'from', [['from', 'Who it is from'], ['to', 'Who it is to'], ['type', 'Type (call, parcel or package)']]), value: P('Passes when it is', 'text', 'Saahan') } },
+    params: { field: P('Checks', 'select', 'from', [['from', 'Who it is from'], ['to', 'Who it is to'], ['type', 'Type (call, parcel or package)'], ['material', 'Material found (name or ID)'], ['state', 'State (solid, liquid, gas)'], ['kind', 'Object or creature'], ['size', 'Size'], ['sight', 'Found by sight (yes/no)'], ['spell', 'Found by spell (yes/no)']]), value: P('Passes when it is', 'text', 'Saahan') } },
   pktsource: { cat: 'Network', name: 'Packet Source', tag: 'TEST-PKT', ins: [], outs: ['out'], gp: 0,
     params: { type: P('Packet', 'select', 'call', [['call', 'Incoming call'], ['parcel', 'Incoming parcel']]), from: P('From', 'text', 'Saahan'), to: P('Addressed to', 'select', 'me', [['me', 'This implement'], ['other', 'Someone else']]) } },
   scanner: { cat: 'Network', name: 'Signature Scanner', tag: 'SCAN', ins: ['in'], outs: ['out'], gp: 40, params: {}, draw: 2 },
@@ -438,6 +476,31 @@ const COMP = {
 // Component text: a one-line summary (hover preview), the full description (Part tab) and what each pin does.
 // Kept separate from the logic so the wording can be edited in one place.
 const INFO = {
+  drune: {
+    short: 'Turns mana or charges into raw damage of one type.',
+    desc: 'Releases the mana that reaches it as damage of the type you set, with no Spell Matrix: 1d6 for each full SP, or 1d6 for each stored charge (charges add damage one die at a time; they do not double it like the draconic system runes). Through a Focus Tip or barrel it is a ranged spell attack; through a Contact Plate a melee spell attack or extra damage on a hit; through an area emitter a Dexterity save for half. Bludgeoning, piercing and slashing need something physical to carry them at range: a projectile spell before the rune, or release by touch. It takes plain mana only; attuned mana goes to the system runes.',
+    pins: { in: 'Plain mana or stored charges.', out: 'To an emitter.' },
+  },
+  tlock: {
+    short: 'Aims a spell or rune at the target a sensor found.',
+    desc: 'Sends the spell or rune on its in pin to the target in the packet on its target pin (from a sensor, usually after a Packet Filter), instead of the spell\'s own target. The target must be within the final range, or the cast fails. With no target packet it holds the spell back.',
+    pins: { in: 'The spell or rune line.', target: 'A sensor packet naming the target.', out: 'To an emitter.' },
+  },
+  psensor: {
+    short: 'Sends out a pulse and reports the first thing it hits.',
+    desc: 'Each scan sends a pulse along its line of sight and reports the first solid or liquid thing it meets: the material, whether it is an object or a creature, its size and distance. It cannot see through solids or liquids. Every scan makes 5 heat; on a steady line it scans once a round. Wire a Spell Matrix into its spell pin (for example a locating spell) and the packet also says the spell reported a find, so logic can check "found by sight" or "found by spell". In the Test bench, set what it sees under Situation.',
+    pins: { in: 'Power for a scan.', cool: 'Connects to an Active Cooler or Cooling Junction.', spell: 'A Spell Matrix line whose cast is reported in the packet.', found: 'A packet describing what it found.' },
+  },
+  csensor: {
+    short: 'Searches for one material, even through what you calibrate it to.',
+    desc: 'Calibrated to one material, it ignores everything else within its range, and can search through liquids, gases or solids if set to. Its price climbs steeply with range, and each scan makes 10 heat plus 5 for each range step above 30 ft. Like the Pulse Sensor it has a spell pin. In the Test bench, tick whether it finds its material under Situation.',
+    pins: { in: 'Power for a scan.', cool: 'Connects to an Active Cooler or Cooling Junction.', spell: 'A Spell Matrix line whose cast is reported in the packet.', found: 'A packet describing what it found.' },
+  },
+  ssensor: {
+    short: 'Scans creatures for something they carry or wear.',
+    desc: 'Scans creatures in range for a material they carry or wear, such as iron armour, and reports the creature it finds. Each scan makes 15 heat. It has a spell pin like the other sensors. In the Test bench, tick whether it finds a creature under Situation.',
+    pins: { in: 'Power for a scan.', cool: 'Connects to an Active Cooler or Cooling Junction.', spell: 'A Spell Matrix line whose cast is reported in the packet.', found: 'A packet describing the creature found.' },
+  },
   pktprobe: {
     short: 'Shows the packet passing through, like a test light.',
     desc: 'Passes everything through unchanged and shows what packet (if any) is on the line at that point: who it is from, who it is to and what kind it is. Place it anywhere on a data path to see how a packet changes as it moves through the implement. It draws no mana.',
@@ -938,6 +1001,9 @@ function gpFor(c) {
     case 'proto': return 0;
     case 'organ': case 'venting': case 'ignition': return QGP[p.quality] || 1200;
     case 'cooler': return Math.round(40 * Math.pow(Math.max(0.5, +p.size || 1), 1.3));
+    case 'psensor': return { 30: 50, 60: 90, 120: 180 }[+p.range] || 50;
+    case 'csensor': return (SENSE_GP[+p.range] || 50) + (p.through === 'none' ? 0 : p.through === 'all' ? 300 : p.through === 'liquid+solid' ? 200 : 100);
+    case 'ssensor': return +p.range === 60 ? 260 : 120;
     case 'phial': return PHIAL_GP[+p.score] || 25000;
     case 'cjunction': return 40 + 10 * (+p.ins || 1);
     case 'latch': return 150;
@@ -1077,12 +1143,29 @@ function clone(s) {
 function scale(s, f) { const c = clone(s); if (c.kind !== 'data') { c.mana *= f; c.regen *= f; c.stored *= f; } return c; }
 
 // Combine several signals arriving at one component. Returns {sig, warn}
+// can a locked target be reached at this range?
+function lockCheck(x, range) {
+  if (!x || !x.dist) return {}; const rg = String(range || '');
+  const reach = /^touch/i.test(rg) ? 5 : /^self/i.test(rg) ? 0 : (+((rg.match(/(\d+)/) || [])[1]) || 0);
+  if (reach && x.dist > reach) return { fail: `The locked target is ${x.dist} ft away, beyond this range (${rg})` };
+  if (/^self/i.test(rg)) return { fail: 'A self-range effect can\'t be aimed at a locked target' };
+  return {};
+}
+// a sensed target in words
+function senseDesc(x) {
+  if (!x) return 'nothing';
+  if (!x.mat) return x.bySpell ? `what ${x.spell} found` : 'an unknown target';
+  const m = matName(x.mat).toLowerCase();
+  return (x.kind === 'creature' ? `a creature carrying ${m}` : `${/^[aeiou]/.test(m) ? 'an' : 'a'} ${m} object`) + ` (${x.size}, ${x.dist} ft away)`;
+}
 // what a packet holds, as label/value pairs for the trace and wire tags
 function packetFields(d) {
   if (!d) return [];
   const f = [];
   if (d.incoming) { f.push(['Type', d.incoming.type === 'parcel' ? 'Parcel' : 'Call'], ['From', d.incoming.from || '?'], ['To', d.incoming.toMe ? (d.incoming.who || 'this implement') : 'someone else']); if (d.incoming.mine) f.push(['Checked against', d.incoming.mine]); }
   if (d.addressed) { f.push(['Type', 'Package'], ['To', d.recipient || '?'], ['Sender', d.sender ? `${d.sender.name} (${d.sender.id})` : 'anonymous']); }
+  if (d.sense) { const x = d.sense; if (x.mat) { f.push(['Found', `${matName(x.mat)} (${x.mat})`], ['State', (MATERIALS[x.mat] || {}).state || '?'], ['Kind', x.kind === 'creature' ? 'creature carrying it' : 'object'], ['Size', x.size], ['Distance', x.dist + ' ft']); }
+    f.push(['By sight', x.bySight ? 'yes' : 'no'], ['By spell', x.bySpell ? `yes (${x.spell})` : 'no']); }
   if (d.id && !d.addressed && !d.incoming) f.push(['Identity', `${d.name} · ${d.race} · age ${d.age}`], ['ID', d.id]);
   return f;
 }
@@ -1422,6 +1505,40 @@ function run(board, pressed, ctx, lib) {
           outcome: { ok: true, msg: 'Active while powered.' } });
         st.note = `${s.attune ? want[0].toUpperCase() + want.slice(1) : 'Plain'} mana · ${draw} mana/s`; break;
       }
+      case 'drune': {
+        const s = one('in'); if (!powered(s) || s.kind === 'data') break;
+        if (s.attune) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana only feeds the draconic system runes (it can only feed a ${ATT_OUT[s.attune]})`; warns.push({ id, msg: `Damage Rune: ${st.note}`, issue: true }); break; }
+        if (s.spell && !(SPELLS[s.spell] && SPELLS[s.spell].projectile)) { st.state = 'fail'; st.note = `${SPELLS[s.spell] ? SPELLS[s.spell].name : 'That spell'} can't be used as a projectile`; break; }
+        const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = 1; } o.projectile = !!s.spell; o.spell = 'drune'; o.rdtype = p.dtype;
+        st.note = `${p.dtype[0].toUpperCase() + p.dtype.slice(1)}: 1d6 per ${s.charges ? 'charge' : 'SP'}`; out.out = pass(o); break;
+      }
+      case 'tlock': {
+        const s = one('in'), t = one('target'); if (!powered(s)) break;
+        if (!t || !t.data || !t.data.sense) { st.state = 'off'; st.note = 'No target on its target pin, so it holds the spell'; break; }
+        const x = t.data.sense, o = clone(s); o.lockTarget = x; o.data = Object.assign({}, t.data); o.hops = (t.hops || []).slice();
+        st.note = `Locked on ${senseDesc(x)}`; out.out = pass(o); break;
+      }
+      case 'psensor': case 'csensor': case 'ssensor': {
+        const s = one('in'), sp = one('spell');
+        const bySpell = !!(sp && powered(sp) && sp.spell && SPELLS[sp.spell]);
+        if (!powered(s) && !bySpell) break;
+        const heat = c.type === 'psensor' ? 5 : c.type === 'csensor' ? 10 + 5 * (SENSE_STEP[+p.range] || 0) : 15, rng = +p.range;
+        if (powered(s)) { st.scanned = true; st.scanHeat = heat; if (s.kind === 'charge') st.steady = true; }
+        const look = ctx.sense && ctx.sense[id];
+        let found = null;
+        if (powered(s) && look) {
+          if (c.type === 'psensor') { if (look.mat && look.mat !== 'none') found = { kind: look.kind === 'creature' ? 'creature' : 'object', mat: look.mat, size: SIZES.includes(look.size) ? look.size : 'Medium', dist: Math.min(look.dist != null && isFinite(+look.dist) ? Math.max(0, +look.dist) : 20, rng) }; }
+          else if (look.found) found = { kind: c.type === 'ssensor' ? 'creature' : 'object', mat: p.mat, size: SIZES.includes(look.size) ? look.size : 'Medium', dist: Math.min(look.dist != null && isFinite(+look.dist) ? Math.max(0, +look.dist) : 20, rng) };
+        }
+        const net = coolNet(id), pool = coolPool(net);
+        const heatNote = powered(s) ? ` · ${heat} heat per scan${st.steady ? ' (one scan a round on a steady line)' : ''}` : '';
+        if (powered(s) && !pool) st.warn = st.steady ? `Scans every round on a steady line: ${heat} heat a round with nothing cooling it, so it cracks in about ${Math.ceil(CRACK_AT / heat)} rounds` : `Each scan makes ${heat} heat and nothing cools it: it cracks after ${Math.ceil(CRACK_AT / heat)} scans. Wire an Active Cooler to its cool pin`;
+        if (!found && !bySpell) { st.state = 'off'; st.note = (powered(s) ? 'Scanned: nothing found' : 'Idle') + (look ? '' : ' (set what it finds under Situation)') + heatNote; break; }
+        const o = clone(powered(s) ? s : sp); if (powered(s) && bySpell) Object.assign(o.src, sp.src); o.spell = null;
+        o.data = { sense: Object.assign({ sensor: c.type, bySight: !!found, bySpell, spell: bySpell ? SPELLS[sp.spell].name : null }, found || { kind: 'unknown' }) };
+        st.note = (found ? `Found ${senseDesc(o.data.sense)}` : 'Nothing by its own scan') + (bySpell ? `; ${SPELLS[sp.spell].name} reports a find` : '') + heatNote;
+        out.found = pass(o); break;
+      }
       case 'phial': {
         const s = one('in'); if (!powered(s)) break; const draw = PHIAL_DRAW[+p.score] || 0.1;
         if (s.kind === 'data') { st.state = 'fail'; st.note = 'Carries ID data, not mana: a Phial needs a steady supply of mana'; break; }
@@ -1704,6 +1821,9 @@ function run(board, pressed, ctx, lib) {
         const s = one('in'); if (!powered(s)) break;
         if (!s.data) { st.state = 'fail'; st.note = 'No packet on this line to check'; break; }
         const d = s.data, inc = d.incoming, want = String(p.value || '').trim().toLowerCase();
+        const sx = d.sense, SF = { material: sx && sx.mat ? [sx.mat, matName(sx.mat)] : null, state: sx && sx.mat ? (MATERIALS[sx.mat] || {}).state : null, kind: sx ? sx.kind : null, size: sx ? sx.size : null, sight: sx ? (sx.bySight ? 'yes' : 'no') : null, spell: sx ? (sx.bySpell ? 'yes' : 'no') : null };
+        if (p.field in SF) { const v = SF[p.field], vals = Array.isArray(v) ? v : [v], hitS = vals.some(x => x != null && String(x).toLowerCase() === want), o = clone(s), shown = Array.isArray(v) ? v[1] : v;
+          if (hitS) { out.pass = pass(o); st.note = `${p.field[0].toUpperCase() + p.field.slice(1)} is ${shown}: out through pass`; } else { out.other = pass(o); st.note = `${p.field[0].toUpperCase() + p.field.slice(1)} is ${shown == null ? 'not known (no sensor find)' : shown}, not ${p.value}: out through other`; } break; }
         const val = p.field === 'type' ? (inc ? inc.type : d.addressed ? 'package' : 'identity') : p.field === 'from' ? (inc ? inc.from : d.sender ? d.sender.name : d.name) || '' : (inc ? (inc.toMe ? 'me' : 'someone else') : d.recipient) || '';
         const hit = String(val).toLowerCase() === want; const o = clone(s);
         if (hit) { out.pass = pass(o); st.note = `${p.field === 'type' ? 'Type' : p.field === 'from' ? 'From' : 'To'} is ${val}: out through pass`; }
@@ -1898,6 +2018,25 @@ function resolve(s, comp, p, ctx, lib, board) {
     R.lines.push('Spends every stored charge that reaches it.');
     return R;
   }
+  if (s.spell === 'drune') {
+    const dt = s.rdtype || 'fire', n = s.charges ? s.charges : Math.floor(mana + 1e-9), D = dt[0].toUpperCase() + dt.slice(1);
+    if (n < 1) return fail('A Damage Rune needs at least 1 SP, or one stored charge, to deal damage');
+    const sh = shapeOf(comp.type, p), phys = ['bludgeoning', 'piercing', 'slashing'].includes(dt), dmg = `${n}d6 ${dt}`, onHit = s.trigger === 'onhit' || s.trigger === 'kinetic';
+    if (phys && !s.projectile && sh && sh.kind !== 'touch' && sh.kind !== 'inner') return fail(`${D} damage needs something physical to carry it: put a projectile spell (such as a Prestidigitation matrix) before the rune, or release it by touch`);
+    let text, stats;
+    if (sh && sh.kind === 'touch') {
+      if (onHit) { text = `Once per turn, when you hit a creature with an unarmed strike, the rune releases: the target takes an extra ${dmg} damage.`; stats = { range: 'Touch (your hit)', target: 'the creature you hit', dmg, roll: 'on a hit' }; }
+      else { text = `Releases into one creature you touch. Melee spell attack (+${BASE_ATK}); on a hit it takes ${dmg} damage.`; stats = { range: 'Touch', target: 'one creature', dmg, roll: `melee spell attack +${BASE_ATK}` }; }
+    } else if (comp.type === 'focus' || (sh && sh.kind === 'single')) { const rg = sh ? sh.range : '60 ft';
+      text = `Fires a bolt of ${dt}${s.projectile ? ' riding the conjured projectile' : ''} at one creature within ${rg}. Ranged spell attack (+${BASE_ATK}); on a hit it takes ${dmg} damage.`; stats = { range: rg, target: 'one creature', dmg, roll: `ranged spell attack +${BASE_ATK}` };
+    } else if (sh && sh.kind === 'area') { text = `Releases a burst of ${dt} in ${sh.area}. Each creature in it makes a Dexterity saving throw (DC ${BASE_DC}), taking ${dmg} damage on a failure, or half as much on a success.`; stats = { range: sh.range, target: sh.target, dmg, roll: `Dex save DC ${BASE_DC}` }; }
+    else return fail(`${def.name} can't release a Damage Rune`);
+    if (s.lockTarget) { const lt = lockCheck(s.lockTarget, stats.range); if (lt.fail) return fail(lt.fail); stats.target = senseDesc(s.lockTarget); text = text.replace(/one creature( you touch)?/, senseDesc(s.lockTarget)); R.lines.push(`Target Lock: aimed at ${senseDesc(s.lockTarget)}.`); }
+    R.title = `${D} Rune — ${n}d6`; R.text = text; R.stats = stats; R.spell = 'drune'; R.level = 0;
+    R.spellCost = s.charges ? n * (s.chargeSize || 1) : n; R.cost = R.spellCost; R.excess = s.charges ? 0 : Math.max(0, mana - n);
+    R.lines.push(s.charges ? 'Each stored charge adds 1d6.' : 'Each full SP that reaches it adds 1d6.');
+    return R;
+  }
   if (s.spell === 'discharge' || s.spell === 'frostdis' || s.spell === 'flamedis') {
     if (mana <= 0) return fail('No charge reaches the emitter');
     if (!s.projectile && (comp.type === 'barrel' || comp.type === 'blast')) return fail(`${def.name} has nothing to launch: it needs a projectile spell on the line, such as a Prestidigitation matrix, before the rune`);
@@ -1972,6 +2111,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (shp && shp.kind === 'single' && !sp.rune) { r.range = shp.range;
     if (isArea) R.lines.push(`The ${def.name} fires it as a shell that bursts at a point within ${shp.range}, with its full area.`);
     else if (multi) { r.target = 'one creature'; R.lines.push(`The ${def.name} narrows the spell to one target.`); } }
+  if (s.lockTarget && !sp.rune) { const lt = lockCheck(s.lockTarget, r.range); if (lt.fail) return fail(lt.fail); r.target = senseDesc(s.lockTarget); R.lines.push(`Target Lock: aimed at ${senseDesc(s.lockTarget)}.`); }
   if (shp && shp.kind === 'area' && !sp.rune) { r.range = shp.range; r.target = shp.target; if (sp.roll === 'atk') r.areaSave = true; R.lines.push(`The ${def.name} reshapes the spell into ${shp.area}.` + (sp.roll === 'atk' ? ' Spread over an area, the attack roll becomes a Dexterity save: full damage on a failure, half on a success.' : '')); }
   if (s.mods.object) {
     if (!sp.transfer && sp.target && /creature/.test(sp.target)) R.warn.push('Object Targeter on a spell that only affects creatures: it now has no valid target');
@@ -2160,7 +2300,7 @@ Live.prototype.graph = function () {
   // running costs of clocks and modules come from a static run of the board
   this.rate = {}; this.starved = this.starved || {}; this.items = {}; this.up = {}; this.spellOf = {}; this.autoHold = {};
   try { const r = run(this.board, {}, Object.assign({}, this.ctx), this.lib); for (const x of r.costs) if (x.id) { const c = this.board.comps.find(q => q.id === x.id); if (c && (c.type === 'clock' || c.type === 'module' || c.type === 'coil' || c.type === 'phial' || c.type === 'warmsup' || c.type === 'coolsup' || c.type === 'cryolock')) this.rate[x.id] = (this.rate[x.id] || 0) + x.rate; if (c && c.type === 'module') this.items[x.id] = x.items || []; }
-    this.unstable = {}; this.frozenCool = {}; for (const [cid, st] of Object.entries(r.status)) { if (st.unstable) this.unstable[cid] = st.unstable; if (st.frozen) this.frozenCool[cid] = true; }
+    this.unstable = {}; this.frozenCool = {}; this.scanRate = {}; for (const [cid, st] of Object.entries(r.status)) { if (st.unstable) this.unstable[cid] = st.unstable; if (st.frozen) this.frozenCool[cid] = true; if (st.steady && st.scanHeat) this.scanRate[cid] = st.scanHeat / 6; }
     for (const [cid, st] of Object.entries(r.status)) if (st.up != null) { this.up[cid] = st.up; this.spellOf[cid] = st.spell; if (st.autoHold) this.autoHold[cid] = true; } } catch (e) {}
   const b = cleanBoard(this.board), comps = {}; b.comps.forEach(c => comps[c.id] = c);
   this.crystal = firstCrystal(b);
@@ -2270,6 +2410,7 @@ Live.prototype.step = function (dt) {
     if (t === 'splitter' && I > 0 && !this.cracked[id]) {}
     this.inRate[id] = I / dt;
     // heat
+    if (this.scanRate && this.scanRate[id]) extra += this.scanRate[id] * dt;
     const h0 = this.heat[id] || 0; const h = Math.max(0, h0 + extra - (t === 'bleed' ? DISSIPATE * dt : 0));
     this.heat[id] = h; this.hotRate[id] = extra / dt;
     if (h >= CRACK_AT && !this.cracked[id]) this.cracked[id] = this.t + dt;
@@ -2288,7 +2429,8 @@ Live.prototype.fire = function (swId, lib) {
   // counters and sequencers move on when this activation reached them; breakers remember when they tripped
   for (const c of this.board.comps) { const st = f.run.status[c.id] || {}, ps = an.passive.status[c.id] || {};
     if (c.type === 'counter' || c.type === 'sequencer') { const map = c.type === 'counter' ? this.counts : this.seq; if (st.reset) map[c.id] = 0; else if (st.counted && !ps.counted) map[c.id] = (map[c.id] || 0) + 1; }
-    if (c.type === 'breaker' && st.tripped) this.tripT[c.id] = this.t; }
+    if (c.type === 'breaker' && st.tripped) this.tripT[c.id] = this.t;
+    if ((c.type === 'psensor' || c.type === 'csensor' || c.type === 'ssensor') && st.scanned && !ps.scanned) { this.heat[c.id] = (this.heat[c.id] || 0) + (st.scanHeat || 0); if (this.heat[c.id] >= CRACK_AT) this.cracked[c.id] = this.t; } }
   const before = Object.values(this.store).reduce((a, v) => a + (v || 0), 0);
   const pre = Object.assign({}, this.store);
   { const seenW = {}; for (const r of f.results) if (r.ok) for (const sid of r.src || []) { const so = f.run.sources[sid]; if (so && so.kind === 'wielder' && !seenW[sid]) { seenW[sid] = 1; if (so.spend <= 0.5) this.used.free += so.spend; else this.used.wielder += so.spend; } } }
@@ -2448,7 +2590,8 @@ function sheetText(board, an) {
   return L.join('\n');
 }
 
-const API = { registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+registerMaterials(MATERIAL_SEED);
+const API = { registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -85,6 +85,11 @@ const S = {
   display: L('M2 12H8 M8 4H34V20H8Z M12 8H22 M12 12H30 M12 16H26'),
   antenna: L('M2 22H20V10 M13 3L20 10L27 3 M2 12H14')+L('M29 8a5 5 0 0 1 0 6 M32 5a9 9 0 0 1 0 12 M35 2.5a13 13 0 0 1 0 17'),
   uplink: L('M2 22H18V10 M11 3L18 10L25 3')+arrow(32,21,32,4)+L('M27 21H37'),
+  drune: L('M2 12H11 M29 12H38 M20 3L29 12L20 21L11 12Z')+L('M20 7.5V16.5 M16 12H24'),
+  tlock: L('M2 8H10 M2 18H10 M30 12H38')+C(20,12,7)+C(20,12,2.5)+L('M20 2V7 M20 17V22 M10 12H15 M25 12H30'),
+  psensor: L('M2 4H10 M2 12H10 M28 12H38 M10 3H22V21H10Z')+L('M24 7a6 6 0 0 1 0 10 M26.5 4.5a10 10 0 0 1 0 15')+C(16,12,2.2,1),
+  csensor: L('M2 4H10 M2 12H10 M28 12H38 M10 3H22V21H10Z')+L('M24 7a6 6 0 0 1 0 10 M26.5 4.5a10 10 0 0 1 0 15 M13 9H19 M13 15H19 M16 9V15'),
+  ssensor: L('M2 4H10 M2 12H10 M28 12H38 M10 3H22V21H10Z')+L('M24 7a6 6 0 0 1 0 10 M26.5 4.5a10 10 0 0 1 0 15')+C(16,9,2)+L('M12.5 18.5a3.5 3.5 0 0 1 7 0'),
   pktprobe: L('M2 12H13 M27 12H38')+C(18,11,4.5)+L('M21.3 14.3L25.5 18.5 M16 11H20'),
   pktfilter: L('M2 12H11 M11 4H25L20 12V20L16 18V12Z M25 7H38 M25 17H38'),
   pktsource: L('M8 6H24V18H8Z M8 6L16 12L24 6 M26 12H38')+F('M30 9L34 12L30 15Z'),
@@ -106,14 +111,14 @@ const LEADS = {
 sigswitch: { out: [[38,12]] },   ccell: { out: [[38,4],[38,12],[38,20]] }, enable: { in: [[2,12],[2,20]], out: [[38,12]] }, finger: { out: [[38,12]] },
   splitter: { in: [[2,12]], out: [[38,5],[38,19]] }, merger: { in: [[2,5],[2,19]], out: [[38,12]] },
   and: { in: [[2,7],[2,17]], out: [[38,12]] }, or: { in: [[2,7],[2,17]], out: [[38,12]] }, not: { in: [[2,12],[2,20]], out: [[38,12]] }, xor: { in: [[2,7],[2,17]], out: [[38,12]] }, nand: { in: [[2,4],[2,12],[2,21]], out: [[38,21]] }, nor: { in: [[2,4],[2,12],[2,21]], out: [[38,21]] },
-  lock: { in: [[2,14]], out: [[38,14]] }, pktfilter: { in: [[2,12]], out: [[38,7],[38,17]] }, pktsource: { out: [[38,12]] }, counter: { in: [[2,12],[2,20]], out: [[38,12]] }, sequencer: { in: [[2,12],[2,20]], out: [[38,3],[38,9],[38,15],[38,21]] }, smartsplit: { out: [[38,5],[38,19]] }, warmsup: { in: [[2,12]] }, coolsup: { in: [[2,12]] }, object: { in: [[2,14]], out: [[38,14]] },
+  lock: { in: [[2,14]], out: [[38,14]] }, tlock: { in: [[2,8],[2,18]], out: [[38,12]] }, psensor: { in: [[2,4],[2,21.5],[2,12]], out: [[38,12]] }, csensor: { in: [[2,4],[2,21.5],[2,12]], out: [[38,12]] }, ssensor: { in: [[2,4],[2,21.5],[2,12]], out: [[38,12]] }, pktfilter: { in: [[2,12]], out: [[38,7],[38,17]] }, pktsource: { out: [[38,12]] }, counter: { in: [[2,12],[2,20]], out: [[38,12]] }, sequencer: { in: [[2,12],[2,20]], out: [[38,3],[38,9],[38,15],[38,21]] }, smartsplit: { out: [[38,5],[38,19]] }, warmsup: { in: [[2,12]] }, coolsup: { in: [[2,12]] }, object: { in: [[2,14]], out: [[38,14]] },
   encoder: { in: [[2,8],[2,16]], out: [[38,12]] }, router: { in: [[2,12]], out: [[38,7],[38,17]] }, sorter: { in: [[2,12]], out: [[38,7],[38,17]] },
   sigmatch: { in: [[2,8],[2,16]], out: [[38,7],[38,17]] }, receiver: { in: [[2,22]], out: [[38,22]] },
   antenna: { in: [[2,22],[2,12]] }, uplink: { in: [[2,22]] }, mast: { in: [[2,22]] },
   focus: { in: [[2,12]] }, barrel: { in: [[2,12]] }, line: { in: [[2,12]] }, cube: { in: [[2,12]] }, knuckle: { in: [[2,12]] }, ring: { in: [[2,12]] }, vent: { in: [[2,12]] }, gripframe: { in: [[2,12]] }, proto: { out: [[38,12]] }, relay: { in: [[2,5],[2,12],[2,19]], out: [[38,12]] }, inner: { in: [[2,12]] }, actuator: { in: [[2,12]] }, smallact: { in: [[2,12]] }, ward: { in: [[2,12]] }, module: { in: [[2,8],[2,16]], out: [[38,12]] }, modin: { out: [[38,12]] }, modout: { in: [[2,12]] }, latch: { in: [[2,5],[2,12],[2,19]], out: [[38,12]] }, frame: { in: [[2,12]] }, repair: { in: [[2,12]] }, blast: { in: [[2,12]] }, contact: { in: [[2,12]] }, shock: { in: [[2,12]] }, display: { in: [[2,12]] }, arrival: { in: [[2,12]] },
 };
-const COOLPIN = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit'];
-function leads(type) { const l = LEADS[type] || {}; return { in: COOLPIN.includes(type) ? [[2,12],[2,21.5]] : (l.in || D.in), out: l.out || D.out }; }
+const COOLPIN = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit', 'psensor', 'csensor', 'ssensor'];
+function leads(type) { const l = LEADS[type] || {}; return { in: l.in || (COOLPIN.includes(type) ? [[2,12],[2,21.5]] : D.in), out: l.out || D.out }; }
 const COOLMARK = L('M2 21.5H6.5 M9 19.5V23.5 M7.3 20.5L10.7 22.5 M10.7 20.5L7.3 22.5');
 const fn = function(type, w, h, extra){ const body = (S[type] || L('M10 4H30V20H10Z')) + (COOLPIN.includes(type) ? COOLMARK : '');
   return `<svg viewBox="0 0 40 24" width="${w}" height="${h}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${extra||''}>${body}</svg>`; };

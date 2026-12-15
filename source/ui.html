@@ -121,7 +121,14 @@ h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .livebox .lg{font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}
 #print{position:fixed;inset:0;z-index:100;background:#0b0d10;overflow:auto;padding:20px 24px}
 #share{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
-#share[hidden],#spells[hidden],#ghlib[hidden]{display:none}
+#share[hidden],#spells[hidden],#ghlib[hidden],#mats[hidden]{display:none}
+#mats{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#mats .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
+#mats h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
+#mats p{margin:0}#mats .srow{display:flex;align-items:center;gap:6px}#mats .sp{flex:1}
+#matlist{border:1px solid var(--line);border-radius:6px;padding:0 8px;max-height:64vh;overflow:auto;min-height:120px}
+#matlist .sph{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:0;padding:9px 2px;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px}
+#matlist .sph .sp{flex:1}#matlist .spr{border-bottom:1px dashed var(--line)}#matlist .spr:last-child{border-bottom:0}#matlist .spr.open{background:rgba(217,164,65,.05)}#matlist .spbody{padding:4px 2px 12px}#matlist .lv{color:var(--dim);font-size:12px;min-width:80px}#matlist .chev{color:var(--dim);transition:transform .15s}#matlist .spr.open .chev{transform:rotate(90deg)}#matlist .tag{font-size:10.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:#bff6ff}.mono{font-family:ui-monospace,monospace}
 #ghlib{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
 #ghlib .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
 #ghlib h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}#ghlib p{margin:0}#ghlib label{display:flex;flex-direction:column;gap:3px}#ghlib .srow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#ghlib .sp{flex:1}#ghlib ol{margin:4px 0 0 18px;padding:0}#ghlib .bad{color:#ff8b7b}
@@ -277,7 +284,8 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   <span class="sp"></span>
   <button id="bprint">Print view</button>
   <button id="blib" title="Sync your library with your private GitHub repository" hidden>Library</button>
-  <button id="bspells" title="Add your own spells for Spell Matrices">Spells</button>
+  <button id="bspells" title="Every spell a Spell Matrix can hold">Spells</button>
+  <button id="bmats" title="The materials sensors can recognise">Materials</button>
   <button id="bexp">Export</button>
   <button id="bimp">Import</button>
   <button id="bshare" class="fire" title="Download a copy of this workbench, with the implements you pick, to give to other people">Share</button>
@@ -301,6 +309,12 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   </aside>
 </main>
 </div>
+<div id="mats" class="dlgwrap" hidden><div class="sbox">
+  <div class="srow"><h2>Materials</h2><span class="sp"></span><button id="matadd" class="fire">New material</button><button id="matclose">Done</button></div>
+  <p class="small muted">The materials sensors can recognise. Each has a fixed ID that travels in sensor packets, so Packet Filters and calibrated sensors keep working if you rename it.</p>
+  <div class="srow"><input id="matq" type="search" placeholder="Search materials" aria-label="Search materials" class="sp" style="background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:inherit;font:inherit"></div>
+  <div id="matlist"></div>
+</div></div>
 <div id="ghlib" hidden><div class="sbox" id="ghbox"></div></div>
 <div id="share" hidden><div class="sbox">
   <h2>Share workbench</h2>
@@ -336,13 +350,17 @@ function chipPinY(n,i){const sp=n<=5?G:4*G/Math.max(1,n-1);const top=n<=5?(ch({t
 const NS='http://www.w3.org/2000/svg';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(k==='iw.saved'||k==='iw.spells')try{ghChanged()}catch(e){}return true}catch(e){return false}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(k==='iw.saved'||k==='iw.spells'||k==='iw.materials')try{ghChanged()}catch(e){}return true}catch(e){return false}}};
 const PACK=(()=>{try{return JSON.parse(document.getElementById('iw-pack').textContent)}catch(e){return null}})();
 let SPELLS_MINE=(()=>{const a=store.get('iw.spells',[]);const mine=Array.isArray(a)?a:[];const pk=PACK&&Array.isArray(PACK.spells)?PACK.spells:[];for(const x of pk)if(x&&!mine.some(m=>m&&m.id===x.id))mine.push(x);return IW.registerSpells(mine)})();
 function saveSpells(list){SPELLS_MINE=IW.registerSpells(list);store.set('iw.spells',SPELLS_MINE)}
 // custom spells a set of boards uses (so exports and shared copies carry them)
 function spellsUsed(boards){const ids=new Set();for(const b of boards)for(const c of (b&&b.comps)||[])if(c.type==='matrix'&&c.params&&c.params.spell)ids.add(String(c.params.spell));return SPELLS_MINE.filter(x=>ids.has(x.id))}
 function mergeSpells(list){if(!Array.isArray(list)||!list.length)return 0;const mine=SPELLS_MINE.slice();let n=0;for(const x of list){const c=IW.cleanSpell(x);if(c&&!mine.some(m=>m.id===c.id)){mine.push(c);n++}}if(n)saveSpells(mine);return n}
+let MATS_MINE=(()=>{const a=store.get('iw.materials',null);let list=Array.isArray(a)?a:IW.MATERIAL_SEED.map(m=>Object.assign({},m));const pk=PACK&&Array.isArray(PACK.materials)?PACK.materials:[];for(const x of pk)if(x&&!list.some(m=>m&&m.id===x.id))list.push(x);return IW.registerMaterials(list)})();
+function saveMaterials(list){MATS_MINE=IW.registerMaterials(list);store.set('iw.materials',MATS_MINE)}
+function matsUsed(boards){const ids=new Set();for(const b of boards)for(const c of (b&&b.comps)||[])if((c.type==='csensor'||c.type==='ssensor')&&c.params&&c.params.mat)ids.add(c.params.mat);return MATS_MINE.filter(x=>ids.has(x.id))}
+function mergeMaterials(list){if(!Array.isArray(list)||!list.length)return 0;const mine=MATS_MINE.slice();let n=0;for(const x of list){const c=IW.cleanMaterial(x);if(c&&!mine.some(m=>m.id===c.id)){mine.push(c);n++}}if(n)saveMaterials(mine);return n}
 const WEB=!!window.IW_WEB&&!PACK;
 const EX=(PACK&&Array.isArray(PACK.boards)?PACK.boards:WEB?[]:IW_EXAMPLES()).filter(b=>b&&typeof b==='object').map(b=>{const k=b.key,c=migrate(b);c.key=k||c.key;return c});
 const TITLE=PACK&&PACK.title||'Implement Workbench';
@@ -426,7 +444,7 @@ function leadsOf(c){if(c.type==='sequencer'){const n=IW.pinsOf(c).outs.length;co
 function leadXY(c,side,i){if(typeof c==='string')c={type:c,params:{}};if(c.type==='module'){const P=IW.pinsOf(c),n=(side==='in'?P.ins:P.outs).length;return{x:side==='in'?14:cw(c)*G-14,y:chipPinY(n,Math.max(0,i))}}const L=leadsOf(c)[side]||[];const q=L[i]||L[L.length-1]||[side==='in'?2:38,12];return{x:SX+q[0]*SS,y:SY+q[1]*SS}}
 function pinPos(c,port,side){const P=IW.pinsOf(c);const list=side==='in'?P.ins:P.outs;const i=list.indexOf(port);const l=leadXY(c,side,i);
   return{x:c.x*G+(side==='in'?0:cw(c)*G),y:c.y*G+l.y}}
-const REFP={pktprobe:'PR',pktfilter:'PF',pktsource:'XT',heatsensor:'HS',delay:'DL',counter:'CT',sequencer:'SQ',smarttrig:'S',smartsplit:'N',breaker:'F',cryolock:'CR',warmsup:'WS',coolsup:'CO',ward:'TP',smallact:'ACT',relay:'RL',clock:'CLK',fault:'FS',inner:'TP',actuator:'ACT',module:'MOD',modin:'MI',modout:'MO',proto:'XP',latch:'CC',frame:'TP',repair:'TP',line:'TP',cube:'TP',cjunction:'CJ',sigswitch:'SS',ccell:'CH',finger:'FR',enable:'Q',phial:'PH',concussion:'M',knuckle:'TP',ring:'TP',vent:'TP',gripframe:'EXO',organ:'DS',venting:'VS',ignition:'IG',cooler:'CL',slot:'CS',discharge:'M',barrel:'TP',blast:'TP',intake:'X',battery:'B',core:'BT',wielder:'P',grid:'G',cap:'C',splitter:'N',merger:'N',diode:'D',regulator:'Z',resistor:'R',fuse:'F',bleed:'E',switch:'S',and:'U',or:'U',not:'U',lock:'K',matrix:'M',attuner:'J',resus:'RU',touch:'T',object:'T',rider:'T',coil:'L',lens:'LN',contraband:'W',sieve:'W',idrune:'ID',encoder:'Q',router:'Q',scanner:'Q',receiver:'RX',sigmatch:'Q',sorter:'Q',focus:'TP',contact:'TP',shock:'TP',display:'DS',antenna:'AN',uplink:'AN',mast:'AN',mindlink:'LS',arrival:'TP'};
+const REFP={drune:'RN',tlock:'TL',psensor:'SN',csensor:'SN',ssensor:'SN',pktprobe:'PR',pktfilter:'PF',pktsource:'XT',heatsensor:'HS',delay:'DL',counter:'CT',sequencer:'SQ',smarttrig:'S',smartsplit:'N',breaker:'F',cryolock:'CR',warmsup:'WS',coolsup:'CO',ward:'TP',smallact:'ACT',relay:'RL',clock:'CLK',fault:'FS',inner:'TP',actuator:'ACT',module:'MOD',modin:'MI',modout:'MO',proto:'XP',latch:'CC',frame:'TP',repair:'TP',line:'TP',cube:'TP',cjunction:'CJ',sigswitch:'SS',ccell:'CH',finger:'FR',enable:'Q',phial:'PH',concussion:'M',knuckle:'TP',ring:'TP',vent:'TP',gripframe:'EXO',organ:'DS',venting:'VS',ignition:'IG',cooler:'CL',slot:'CS',discharge:'M',barrel:'TP',blast:'TP',intake:'X',battery:'B',core:'BT',wielder:'P',grid:'G',cap:'C',splitter:'N',merger:'N',diode:'D',regulator:'Z',resistor:'R',fuse:'F',bleed:'E',switch:'S',and:'U',or:'U',not:'U',lock:'K',matrix:'M',attuner:'J',resus:'RU',touch:'T',object:'T',rider:'T',coil:'L',lens:'LN',contraband:'W',sieve:'W',idrune:'ID',encoder:'Q',router:'Q',scanner:'Q',receiver:'RX',sigmatch:'Q',sorter:'Q',focus:'TP',contact:'TP',shock:'TP',display:'DS',antenna:'AN',uplink:'AN',mast:'AN',mindlink:'LS',arrival:'TP'};
 // parts of the live circuit, including those inside flattened Module Chips, with readable references (e.g. "Left CH1")
 function LC(){return S.live&&S.live.board?S.live.board.comps:S.board.comps}
 function liveRefs(){const RF=refs();if(S.live&&S.live.board){const cnt={};for(const c of S.live.board.comps)if(!RF[c.id]&&String(c.id).includes('/')){const ch=S.board.comps.find(x=>x.id===String(c.id).split('/')[0]);const lab=(ch&&ch.params&&ch.params.label)||'Module';const p=REFP[c.type]||'U';const k=lab+'|'+p;cnt[k]=(cnt[k]||0)+1;RF[c.id]=lab+' '+p+cnt[k]}}return RF}
@@ -480,7 +498,7 @@ function pv(c){const p=Object.assign(IW.defParams(c.type),c.params||{});
   switch(c.type){
     case'intake':return (p.rate!=null?p.rate:(p.regen||8)/8)+' mana/s';case'cap':return p.size+' SP';case'slot':return p.max+' × '+p.size+' SP'+(p.release==='exact'?' · uses '+p.count:p.release==='upto'?' · up to '+p.count:'')+(p.decay&&p.decay!=='none'?' · '+(p.decay==='60'?'1 min':'10 min'):'');case'battery':return p.cap+' SP · '+p.flow+'/s out';case'core':return p.grade+' SP · '+p.pulse+'/use';
     case'wielder':return 'from the wielder';case'organ':case'venting':case'ignition':return `${IW.QNAME[p.quality]} ×${IW.QMULT[p.quality]} · ${IW.ATTUNE[c.type]}`;case'ccell':return p.size+' SP'+(p.decay&&p.decay!=='none'?' · '+(p.decay==='60'?'1 min':'10 min'):'');case'finger':return '"'+(p.label||'')+'"';case'cooler':return `removes up to ${IW.fmt(+p.size)} heat/s`;case'matrix':return IW.SPELLS[p.spell].name;
-    case'attuner':return optLabel(c.type,'el',p.el);case'phial':return (IW.STAT_NAME[p.stat]||'')+' '+p.score;case'gripframe':return 'physical phials';case'cjunction':{const n=IW.pinsOf(c).ins.length;return n+' cooler'+(n===1?'':'s')+' in';}case'proto':return p.rate+' mana/s (test)';case'latch':{const st=S.an&&S.an.passive&&S.an.passive.status[c.id];const nm=st&&st.spell?shortSp(IW.SPELLS[st.spell].name)+(st.instances>1?' ×'+st.instances:''):'';return nm?nm+' · '+(p.mode==='manual'?p.upkeep:IW.fmt(st.up))+'/s':p.mode==='manual'?p.upkeep+' mana/s (manual)':'no spell set'}case'smallact':return optLabel(c.type,'part',p.part);case'ward':return optLabel(c.type,'section',p.section);case'clock':return 'every '+IW.dur(+p.interval)+(p.draw!=='auto'?' · '+p.draw+' SP':'');case'inner':return (p.target==='pilot'?'→ pilot':'→ itself')+(+p.repairs?' · '+p.repairs+' HP':'');case'actuator':return optLabel(c.type,'limb',p.limb);case'module':{const mb=library().find(x=>x.key===p.board||x.name===p.board);return mb?((p.label?p.label+' · ':'')+mb.name.replace(/^[^:]{1,40}: /,'')):'(choose a board)'}case'modin':return p.pin==='link'?'link pin':p.pin==='port'?`port "${p.name}" · ${p.kind==='signal'?'signal':'power'}`:'power';case'modout':return p.name?`port "${p.name}"`:'out pin';case'barrel':return p.range+'/'+({30:90,60:120,120:240}[p.range]||p.range*2)+' ft';case'blast':return p.size+' ft cone';case'ring':return p.radius+' ft radius';case'line':return p.length+' ft line';case'cube':return p.size+' ft cube';case'switch':case'smarttrig':return '"'+p.label+'"'+(p.limit&&p.limit!=='all'?' · '+p.limit+' SP':'');case'heatsensor':return 'at '+p.at+' heat';case'delay':return 'after '+(+p.wait<60?(+p.wait/6)+' round'+(+p.wait===6?'':'s'):'1 min');case'counter':return 'every '+(['','','2nd','3rd','4th','5th','6th'][+p.every]||p.every);case'sequencer':return IW.pinsOf(c).outs.length+' steps';case'smartsplit':return p.mode==='a'?'a first':'by need';case'breaker':return p.pulse+' SP · '+p.line+' mana/s';case'cryolock':return 'frozen mana';case'pktfilter':return (p.field==='type'?'type':p.field)+' = '+p.value;case'pktsource':return p.type+' from '+p.from;case'pktprobe':return 'shows packets';case'warmsup':return 'cold resistance';case'coolsup':return 'heat resistance';case'sigswitch':return '"'+p.label+'"';case'regulator':return'max '+(p.max?IW.ORD[p.max]:'base');case'resistor':return'−'+p.drop+' SP';case'coil':return 'keeps it '+IW.dur(+p.extend);
+    case'attuner':return optLabel(c.type,'el',p.el);case'phial':return (IW.STAT_NAME[p.stat]||'')+' '+p.score;case'gripframe':return 'physical phials';case'cjunction':{const n=IW.pinsOf(c).ins.length;return n+' cooler'+(n===1?'':'s')+' in';}case'proto':return p.rate+' mana/s (test)';case'latch':{const st=S.an&&S.an.passive&&S.an.passive.status[c.id];const nm=st&&st.spell?shortSp(IW.SPELLS[st.spell].name)+(st.instances>1?' ×'+st.instances:''):'';return nm?nm+' · '+(p.mode==='manual'?p.upkeep:IW.fmt(st.up))+'/s':p.mode==='manual'?p.upkeep+' mana/s (manual)':'no spell set'}case'smallact':return optLabel(c.type,'part',p.part);case'ward':return optLabel(c.type,'section',p.section);case'clock':return 'every '+IW.dur(+p.interval)+(p.draw!=='auto'?' · '+p.draw+' SP':'');case'inner':return (p.target==='pilot'?'→ pilot':'→ itself')+(+p.repairs?' · '+p.repairs+' HP':'');case'actuator':return optLabel(c.type,'limb',p.limb);case'module':{const mb=library().find(x=>x.key===p.board||x.name===p.board);return mb?((p.label?p.label+' · ':'')+mb.name.replace(/^[^:]{1,40}: /,'')):'(choose a board)'}case'modin':return p.pin==='link'?'link pin':p.pin==='port'?`port "${p.name}" · ${p.kind==='signal'?'signal':'power'}`:'power';case'modout':return p.name?`port "${p.name}"`:'out pin';case'barrel':return p.range+'/'+({30:90,60:120,120:240}[p.range]||p.range*2)+' ft';case'blast':return p.size+' ft cone';case'ring':return p.radius+' ft radius';case'line':return p.length+' ft line';case'cube':return p.size+' ft cube';case'switch':case'smarttrig':return '"'+p.label+'"'+(p.limit&&p.limit!=='all'?' · '+p.limit+' SP':'');case'heatsensor':return 'at '+p.at+' heat';case'delay':return 'after '+(+p.wait<60?(+p.wait/6)+' round'+(+p.wait===6?'':'s'):'1 min');case'counter':return 'every '+(['','','2nd','3rd','4th','5th','6th'][+p.every]||p.every);case'sequencer':return IW.pinsOf(c).outs.length+' steps';case'smartsplit':return p.mode==='a'?'a first':'by need';case'breaker':return p.pulse+' SP · '+p.line+' mana/s';case'cryolock':return 'frozen mana';case'pktfilter':return (p.field==='type'?'type':p.field)+' = '+p.value;case'pktsource':return p.type+' from '+p.from;case'pktprobe':return 'shows packets';case'drune':return p.dtype+' · 1d6 per SP';case'tlock':return 'aims at a found target';case'psensor':return 'line of sight · '+p.range+' ft';case'csensor':return (IW.MATERIALS[p.mat]||{name:p.mat}).name+' · '+p.range+' ft'+(p.through!=='none'?' · through '+p.through.replace('+',' & '):'');case'ssensor':return 'creatures with '+(IW.MATERIALS[p.mat]||{name:p.mat}).name.toLowerCase()+' · '+p.range+' ft';case'warmsup':return 'cold resistance';case'coolsup':return 'heat resistance';case'sigswitch':return '"'+p.label+'"';case'regulator':return'max '+(p.max?IW.ORD[p.max]:'base');case'resistor':return'−'+p.drop+' SP';case'coil':return 'keeps it '+IW.dur(+p.extend);
     case'fuse':return'≤'+p.rating+' SP';case'splitter':return p.ratio+'/'+(100-p.ratio);case'object':return['letter','parcel','crate'][p.size];
     case'lens':return'+'+p.tier;case'idrune':return p.name;case'mast':return p.reach+(p.link==='yes'?' · linked':'');
     case'grid':return'city line';
@@ -795,6 +813,14 @@ function ctxControls(){
     h+=`<div class="row"><label>Addressed to</label><select data-ctx="inTo">${opt(IW.INTO,S.ctx.inTo)}</select></div>`;
     h+=`<div class="row"><label>Sender</label><input type="text" data-ctx="inFrom" value="${esc(S.ctx.inFrom)}"></div>`;}
   if(S.an&&S.an.fingers&&S.an.fingers.length){const fs=S.an.fingers;h+=`<div class="row"><label>Fingers held</label><span class="fings">${fs.map(c=>{const nm=c.label||'?';return `<label class="fing${S.ctx.fingers&&S.ctx.fingers[c.id]?' on':''}"><input type="checkbox" data-finger="${c.id}"${S.ctx.fingers&&S.ctx.fingers[c.id]?' checked':''}>${esc(nm)}</label>`}).join('')}</span></div><div class="muted small">Hold Finger Runes, then fire a function.</div>`}
+  {const sens=(S.an&&S.an.flat?S.an.flat.comps:b.comps).filter(c=>c.type==='psensor'||c.type==='csensor'||c.type==='ssensor');
+   if(sens.length){const RF=refs(),own=S.an&&S.an.owner||{};h+=`<div class="small muted" style="margin-top:8px">What the sensors find</div>`;
+    for(const c of sens){const v=(S.ctx.sense&&S.ctx.sense[c.id])||{},nm=RF[c.id]||((RF[own[c.id]]||'')+' sensor');
+      const sizeSel=`<select data-sense="${c.id}" data-k="size">${IW.SIZES.map(z=>`<option${(v.size||'Medium')===z?' selected':''}>${z}</option>`).join('')}</select>`;
+      const dist=`<input type="number" min="0" max="300" step="5" data-sense="${c.id}" data-k="dist" value="${v.dist!=null?v.dist:20}" style="width:64px" aria-label="Distance in feet"> ft`;
+      if(c.type==='psensor')h+=`<div class="row"><label>${esc(nm)} sees</label><span class="srow" style="flex-wrap:wrap;gap:4px"><select data-sense="${c.id}" data-k="mat"><option value="none"${!v.mat||v.mat==='none'?' selected':''}>Nothing</option>${MATS_MINE.slice().sort((a,b2)=>a.name.localeCompare(b2.name)).map(m=>`<option value="${esc(m.id)}"${v.mat===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select><select data-sense="${c.id}" data-k="kind"><option value="object"${v.kind!=='creature'?' selected':''}>object</option><option value="creature"${v.kind==='creature'?' selected':''}>creature</option></select>${sizeSel}${dist}</span></div>`;
+      else h+=`<div class="row"><label>${esc(nm)} finds ${esc(((IW.MATERIALS[(c.params||{}).mat]||{}).name||'its material').toLowerCase())}</label><span class="srow" style="flex-wrap:wrap;gap:4px"><label class="fing${v.found?' on':''}"><input type="checkbox" data-sense="${c.id}" data-k="found"${v.found?' checked':''}>Found</label>${sizeSel}${dist}</span></div>`}
+    h+=`<div class="muted small">Set what each sensor picks up, then fire a function. Change it during a live run as the scene changes.</div>`}}
   if(S.an&&S.an.sensors&&S.an.sensors.length){const RF=refs();h+=`<div class="row"><label>Heat Sensors reading hot</label><span class="fings">${S.an.sensors.map(c=>{const nm=RF[c.id]||((RF[c.owner]||'')+' sensor');return `<label class="fing${S.ctx.hot&&S.ctx.hot[c.id]?' on':''}"><input type="checkbox" data-hot="${c.id}"${S.ctx.hot&&S.ctx.hot[c.id]?' checked':''}>${esc(nm)} (${c.at})</label>`}).join('')}</span></div><div class="muted small">Tick a sensor to test what happens when its parts run hot. In a live run, sensors read the real heat.</div>`}
   if(has('ccell')&&!has('slot')){const mx=Math.max(1,...b.comps.filter(c=>c.type==='ccell').map(c=>chainLen(b,c.id)));
     h+=`<div class="row"><label>Cells filled (each chain)</label><select data-ctx="charges"><option value=""${S.ctx.charges==null||S.ctx.charges===''?' selected':''}>All full</option>${Array.from({length:mx+1},(_,k)=>`<option value="${k}"${String(S.ctx.charges)===String(k)?' selected':''}>${k}</option>`).join('')}</select></div>`}
@@ -841,6 +867,7 @@ function renderTest0(){
   h+=`<h3>Parts</h3><div class="small muted">${S.board.comps.length} parts · ${S.board.wires.length} wires · parts cost ≈ <b>${an.gp} gp</b></div>`;
   p.innerHTML=h;
   p.querySelectorAll('[data-ctx]').forEach(inp=>inp.onchange=inp.oninput=()=>{const k=inp.dataset.ctx;S.ctx[k]=k==='bonded'?inp.value==='1':k==='damaged'?!!inp.value:inp.value;if(S.live){S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);S.live.g=null}if(inp.tagName!=='INPUT'||inp.type!=='text'||true){recompute(k==='recipientName')}});
+  p.querySelectorAll('[data-sense]').forEach(el=>el.onchange=()=>{const id=el.dataset.sense,k=el.dataset.k,all=Object.assign({},S.ctx.sense||{}),cur=Object.assign({},all[id]||{});cur[k]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:el.value;all[id]=cur;S.ctx.sense=all;if(S.live){S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);S.live.g=null}recompute()});
   p.querySelectorAll('[data-hot]').forEach(cb=>cb.onchange=()=>{const f=Object.assign({},S.ctx.hot||{});if(cb.checked)f[cb.dataset.hot]=true;else delete f[cb.dataset.hot];S.ctx.hot=f;recompute()});
   p.querySelectorAll('[data-finger]').forEach(cb=>cb.onchange=()=>{const f=Object.assign({},S.ctx.fingers||{});if(cb.checked)f[cb.dataset.finger]=true;else delete f[cb.dataset.finger];S.ctx.fingers=f;if(S.live){S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);S.live.g=null}recompute()});
   p.querySelectorAll('[data-fire]').forEach(b=>b.onclick=()=>fire(+b.dataset.fire));
@@ -1165,6 +1192,10 @@ function guide(){return`<h2>How implements work</h2><div class="small">
 <h3>Logic</h3>
 <p>Circuits have two layers. <b>Power lines</b> carry mana and charges; <b>signal lines</b> (thin and dashed) carry logic and cost nothing. Signals come from <b>Signal Switches</b> (abilities the wielder activates), <b>Finger Runes</b> (held buttons) and the full pin of a <b>Charge Cell</b>. Gates (AND, OR, XOR, NAND, NOR and the Inhibitor) combine signals, and an <b>Enable Gate</b> lets a signal switch a power line on or off. Hover a gate to see its truth table.</p>
 <p>Chain <b>Charge Cells</b> overflow-to-in to build a charge bank that fills in order, then put an Enable Gate after each cell so logic decides which charges an ability spends. On the Test bench, tick the Finger Runes to hold, then fire a function. If nothing happens, the result names the gate that stayed shut, and <b>Step through</b> shows every gate's state.</p>
+<h3>Sensors and targets</h3>
+<p>A <b>Pulse Sensor</b> sends a pulse along its line of sight and reports the first solid or liquid thing it hits: its material, whether it is an object or a creature, its size and distance. A <b>Calibrated Sensor</b> looks for one material, ignoring everything else in its range, and can search through liquids, gases or solids; its price climbs with range. A <b>Sensitive Sensor</b> scans creatures for a material they carry or wear. Every scan makes heat (5, 10 plus 5 per range step, and 15), so give busy sensors a cooler. Wire a Spell Matrix into a sensor's spell pin and its packet also says the spell reported a find. The sensor puts its find in a packet: filter it with a <b>Packet Filter</b> (material, state, object or creature, size, found by sight or by spell), then a <b>Target Lock</b> sends a spell or rune at it, as long as it is in range. In the Test bench, set what each sensor finds under Situation.</p>
+<p>The <b>Materials</b> button lists every material sensors can recognise. Each has a fixed ID (such as MAT-IRON) used by packets and filters, so you can rename a material without breaking circuits.</p>
+<p><b>Damage Runes</b> turn plain mana or charges into damage of one type without a Spell Matrix: 1d6 per full SP, or 1d6 per stored charge. Bludgeoning, piercing and slashing need a projectile spell before the rune to fire at range, or can be released by touch. The Discharge, Frost and Flame Runes are now in the Dragon section, since they need a dragon system's attuned mana.</p>
 <p><b>Packets:</b> identity data, addressed packages and incoming calls and parcels travel the board as packets. A function that ends with a packet shows a <b>Packet trace</b> under its result, listing every part the packet passed and what each did to it, and hovering a wire shows the packet on it. Enable Gates and other gates pass packets like mana. A <b>Packet Probe</b> shows the packet at any point, a <b>Packet Filter</b> sends it one way or another by who it is from, who it is to or its type, and a <b>Packet Source</b> injects a test packet anywhere on the board.</p>
 <p><b>Range:</b> a spell keeps its own range unless an emitter changes it. A Contact Plate delivers any spell by touch (a ranged attack becomes a melee one, and an area spell goes off centred on the wielder). A Straight Barrel gives a ranged spell its range, and fires an area spell as a shell that bursts at a point within that range. Area emitters reshape ranged spells. Touch and self spells can't be sent further or spread.</p>
 <p><b>Timing and smart parts:</b> a <b>Delay</b> makes an effect go off 1 round to 1 minute later. A <b>Counter</b> lets only every 2nd to 6th activation through, and a <b>Sequencer</b> sends each activation out of its next output in turn; both keep count during a live run, and a signal on reset starts them over. A <b>Heat Sensor</b> joins a cooling line and signals when a part on it reaches the heat you set (tick it under Situation to test). A <b>Smart Trigger</b> only fires when the full cost is ready, so nothing is wasted. A <b>Smart Breaker</b> cuts a line that goes over its limits and resets itself. A <b>Smart Splitter</b> shares a line by what each branch needs, or feeds a first, turning 5% of what it routes into heat.</p>
@@ -1201,7 +1232,7 @@ $('#bdel').onclick=()=>{const i=saved.findIndex(x=>x.key===S.board.key);if(i<0){
 $('#bundo').onclick=undo;
 $('#lrun').onclick=liveToggle;$('#lround').onclick=liveRound;$('#lreset').onclick=liveReset;$('#lspeed').onchange=e=>{S.speed=+e.target.value;renderLivePanel()};S.speed=60;
 $('#bprint').onclick=printView;$('#btidy').onclick=tidy;$('#ppng').onclick=savePNG;$('#pclose').onclick=()=>{$('#print').hidden=true};$('#pdo').onclick=()=>window.print();
-$('#bexp').onclick=async()=>{const b=cloneB(S.board);{const used=spellsUsed([S.board].concat(modDeps([S.board],library())));if(used.length)b.spells=used}const name=(b.name||'implement').replace(/[^\w\- ]+/g,'').trim()+'.json';const json=JSON.stringify(b,null,1);
+$('#bexp').onclick=async()=>{const b=cloneB(S.board);{const deps=[S.board].concat(modDeps([S.board],library()));const used=spellsUsed(deps);if(used.length)b.spells=used;const um=matsUsed(deps);if(um.length)b.materials=um}const name=(b.name||'implement').replace(/[^\w\- ]+/g,'').trim()+'.json';const json=JSON.stringify(b,null,1);
   try{const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
     if(dl){await dl.save({filename:name,data:json});return}}catch(err){flashBtn('#bexp','Cancelled');return}
   const blob=new Blob([json],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
@@ -1209,7 +1240,7 @@ $('#bimp').onclick=()=>$('#fimp').click();
 $('#fimp').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>5e6){alert('That file is too big to be an implement export.');e.target.value='';return}
   f.text().then(t=>{let b;try{b=JSON.parse(t)}catch(err){alert('That file is not an implement export (it isn\'t valid JSON).');return}
     if(!b||typeof b!=='object'||!Array.isArray(b.comps)){alert('That file is not an implement export (it has no parts list).');return}
-    const addedSp=mergeSpells(b.spells);delete b.spells;
+    const addedSp=mergeSpells(b.spells);delete b.spells;mergeMaterials(b.materials);delete b.materials;
     const nc=b.comps.length,nw=Array.isArray(b.wires)?b.wires.length:0;const cb=migrate(JSON.parse(JSON.stringify(b)));cb.key=uid('b');
     const lostC=nc-cb.comps.length,lostW=nw-cb.wires.length;load(cb,'import');if(addedSp)flashHint(`Added ${addedSp} custom spell${addedSp===1?'':'s'} from the file.`);
     if(lostC||lostW)flashHint(`Imported, but ${[lostC?`${lostC} unknown or broken part${lostC>1?'s':''}`:'',lostW?`${lostW} broken wire${lostW>1?'s':''}`:''].filter(Boolean).join(' and ')} had to be left out.`)}).catch(()=>alert('Could not read that file.'));e.target.value=''};
@@ -1336,6 +1367,39 @@ $('#spq').oninput=()=>spList();$('#spfilter').onchange=()=>spList();
 $('#spadd').onclick=()=>{S.spOpen='__new';$('#spfilter').value='all';spList();$('#splist').scrollTop=0;const n=$('#splist').querySelector('[data-f=name]');if(n)n.focus()};
 $('#spclose').onclick=()=>{$('#spells').hidden=true};
 $('#spells').onclick=e=>{if(e.target.id==='spells')$('#spells').hidden=true};
+// ---------------------------------------------------------------- materials menu
+function matForm(m,isNew){const o=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
+  return `<div class="spgrid">
+    <label class="small">Name<input data-f="name" type="text" maxlength="40" value="${esc(m.name||'')}" placeholder="e.g. Mithral"></label>
+    <label class="small">ID<input data-f="id" type="text" class="mono" maxlength="36" value="${esc(m.id||'')}" ${isNew?'placeholder="made from the name"':'readonly title="An ID never changes, so circuits that use it keep working"'}></label>
+    <label class="small">State<select data-f="state">${IW.MAT_STATES.map(v=>o(v,v,m.state||'solid')).join('')}</select></label>
+    <label class="small">Category<select data-f="cat">${IW.MAT_CATS.map(v=>o(v,v,m.cat||'metal')).join('')}</select></label>
+    <label class="small wide">Notes<textarea data-f="notes" rows="2" maxlength="300" placeholder="Optional: where it is found, what it is used for">${esc(m.notes||'')}</textarea></label>
+  </div>
+  <div class="srow" style="margin-top:10px"><span class="small muted sp" data-f="msg"></span>${isNew?'':'<button data-ma="del" class="danger">Delete</button>'}<button data-ma="cancel">Cancel</button><button data-ma="save" class="fire">Save</button></div>`}
+function matList(){const q=($('#matq').value||'').trim().toLowerCase();let L=MATS_MINE.filter(m=>!q||m.name.toLowerCase().includes(q)||m.id.toLowerCase().includes(q)).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const row=(m,isNew)=>{const k=isNew?'__new':m.id,open=S.matOpen===k;return `<div class="spr${open?' open':''}"><button class="sph" data-mt="${esc(k)}" aria-expanded="${open}"><span class="chev">▸</span><b class="sp">${esc(isNew?'New material':m.name)}</b>${isNew?'':`<span class="tag mono">${esc(m.id)}</span><span class="lv">${esc(m.state)} · ${esc(m.cat)}</span>`}</button>${open?`<div class="spbody">${matForm(m,isNew)}</div>`:''}</div>`};
+  $('#matlist').innerHTML=(S.matOpen==='__new'?row({state:'solid',cat:'metal'},true):'')+(L.length?L.map(m=>row(m)).join(''):'<div class="small muted" style="padding:12px 2px">No materials match.</div>');
+  $('#matlist').querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{const k=b.dataset.mt;S.matOpen=S.matOpen===k?null:k;matList()});
+  const box=$('#matlist').querySelector('.spbody');if(box)box.querySelectorAll('[data-ma]').forEach(b=>b.onclick=()=>matAct(b.dataset.ma,box))}
+function matAct(a,box){const isNew=S.matOpen==='__new',cur=isNew?null:MATS_MINE.find(m=>m.id===S.matOpen),msg=t=>{box.querySelector('[data-f=msg]').textContent=t},g=k=>box.querySelector(`[data-f=${k}]`);
+  if(a==='cancel'){S.matOpen=null;matList();return}
+  if(a==='del'){if(!cur)return;const uses=library().filter(bd=>bd.comps.some(c=>(c.type==='csensor'||c.type==='ssensor')&&c.params&&c.params.mat===cur.id)).map(bd=>bd.name);
+    if(MATS_MINE.length<=1){msg('Keep at least one material.');return}
+    if(!confirm(`Delete ${cur.name} (${cur.id})?`+(uses.length?`\n\nSensors in ${uses.join(', ')} are calibrated to it and will switch to another material.`:'')))return;
+    S.matOpen=null;saveMaterials(MATS_MINE.filter(m=>m.id!==cur.id));spellsChanged();matList();return}
+  let id=isNew?(g('id').value.trim().toUpperCase()):cur.id;if(isNew&&id&&!/^MAT-/.test(id))id='MAT-'+id;
+  const c=IW.cleanMaterial({id:id||undefined,name:g('name').value,state:g('state').value,cat:g('cat').value,notes:g('notes').value,updated:new Date().toISOString()});
+  if(!c){msg('Give the material a name.');return}
+  if(isNew&&MATS_MINE.some(m=>m.id===c.id)){msg(`The ID ${c.id} is already used; pick another.`);return}
+  if(MATS_MINE.some(m=>m.id!==c.id&&m.name.toLowerCase()===c.name.toLowerCase())){msg('Another material already has that name.');return}
+  const list=MATS_MINE.filter(m=>m.id!==c.id);list.push(c);saveMaterials(list);spellsChanged();S.matOpen=c.id;matList();
+  const b2=$('#matlist').querySelector('.spbody');if(b2)b2.querySelector('[data-f=msg]').textContent='Saved.'+(WEB&&GH.cfg?' It syncs to your library shortly.':'')}
+$('#bmats').onclick=()=>{S.matOpen=null;$('#matq').value='';matList();$('#mats').hidden=false};
+$('#matq').oninput=()=>matList();
+$('#matadd').onclick=()=>{S.matOpen='__new';matList();$('#matlist').scrollTop=0;const n=$('#matlist').querySelector('[data-f=name]');if(n)n.focus()};
+$('#matclose').onclick=()=>{$('#mats').hidden=true};
+$('#mats').onclick=e=>{if(e.target.id==='mats')$('#mats').hidden=true};
 function jsonInHtml(v){return JSON.stringify(v).replace(/</g,'\\u003c')}
 $('#sgo').onclick=async()=>{const btn=$('#sgo');const {all}=shareChosen();
   if(!all.length){btn.textContent='Select at least one implement.';setTimeout(()=>btn.textContent='Download',1400);return}
@@ -1345,7 +1409,7 @@ $('#sgo').onclick=async()=>{const btn=$('#sgo');const {all}=shareChosen();
     const src=id=>document.getElementById(id).textContent;
     let html=tpl.replace('/*ENGINE*/',()=>src('iw-engine')).replace('/*EXAMPLES*/',()=>src('iw-examples')).replace('/*SYMBOLS*/',()=>src('iw-symbols'));
     html=html.replace('/*TPL*/',()=>jsonInHtml(tpl));
-    html=html.replace('<script type="application/json" id="iw-pack">null<\/script>',()=>'<script type="application/json" id="iw-pack">'+jsonInHtml({title,boards,spells:SPELLS_MINE,made:new Date().toISOString()})+'<\/script>');
+    html=html.replace('<script type="application/json" id="iw-pack">null<\/script>',()=>'<script type="application/json" id="iw-pack">'+jsonInHtml({title,boards,spells:SPELLS_MINE,materials:MATS_MINE,made:new Date().toISOString()})+'<\/script>');
     const name=title.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,' ')+'.html';
     const blob=new Blob([html],{type:'text/html'});
     const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
@@ -1371,8 +1435,8 @@ async function ghReq(method,url,body,token){
     const er=new Error(msg);er.status=r.status;throw er}
   return d}
 // library file <-> {"b/<key>": board, "s/<id>": spell}
-function ghFile(){return {kind:'implement-workbench-library',version:1,boards:saved.map(b=>{const c=cloneB(b);return c}),spells:SPELLS_MINE.slice()}}
-function ghDocs(f){const o={};if(f&&Array.isArray(f.boards))for(const b of f.boards)if(b&&b.key)o['b/'+b.key]=b;if(f&&Array.isArray(f.spells))for(const x of f.spells)if(x&&x.id)o['s/'+x.id]=x;return o}
+function ghFile(){return {kind:'implement-workbench-library',version:1,boards:saved.map(b=>{const c=cloneB(b);return c}),spells:SPELLS_MINE.slice(),materials:MATS_MINE.slice()}}
+function ghDocs(f){const o={};if(f&&Array.isArray(f.boards))for(const b of f.boards)if(b&&b.key)o['b/'+b.key]=b;if(f&&Array.isArray(f.spells))for(const x of f.spells)if(x&&x.id)o['s/'+x.id]=x;if(f&&Array.isArray(f.materials))for(const x of f.materials)if(x&&x.id)o['mt/'+x.id]=x;return o}
 const ghJ=v=>v===undefined?undefined:JSON.stringify(v);
 function ghSame(a,b){const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(const k of ka)if(!(k in b)||ghJ(a[k])!==ghJ(b[k]))return false;return true}
 function ghMerge(base,local,remote){const out={};let fromRemote=0,clashes=0;
@@ -1387,6 +1451,7 @@ function ghApply(docs){GH.applying=true;try{
   for(const k in docs)if(k.startsWith('b/')&&!saved.some(b=>'b/'+b.key===k))boards.push(migrateKeep(docs[k]));
   saved.splice(0,saved.length,...boards);store.set('iw.saved',saved);
   const sp=[];for(const k in docs)if(k.startsWith('s/'))sp.push(docs[k]);saveSpells(sp);
+  const mt=[];for(const k in docs)if(k.startsWith('mt/'))mt.push(docs[k]);if(mt.length)saveMaterials(mt);
   renderLib();if(S.board)changed();}finally{GH.applying=false}}
 function migrateKeep(b){const c=migrate(JSON.parse(JSON.stringify(b)));c.key=b.key;if(b.preset)c.preset=true;if(b.updated)c.updated=b.updated;return c}
 function ghLocal(){return ghDocs(JSON.parse(JSON.stringify(ghFile())))}
