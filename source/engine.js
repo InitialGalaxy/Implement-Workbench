@@ -386,6 +386,11 @@ const COMP = {
       sig: P('Magical signature', 'text', 'green ember, low hum') } },
   encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id'], outs: ['out'], gp: 12, params: {}, draw: 1 },
   router: { cat: 'Network', name: 'Fallback Router', tag: 'ROUTE', ins: ['in'], outs: ['local', 'fallback'], gp: 10, params: {} },
+  pktprobe: { cat: 'Network', name: 'Packet Probe', tag: 'PROBE', ins: ['in'], outs: ['out'], gp: 5, params: {} },
+  pktfilter: { cat: 'Network', name: 'Packet Filter', tag: 'FILTER', ins: ['in'], outs: ['pass', 'other'], gp: 12,
+    params: { field: P('Checks', 'select', 'from', [['from', 'Who it is from'], ['to', 'Who it is to'], ['type', 'Type (call, parcel or package)']]), value: P('Passes when it is', 'text', 'Saahan') } },
+  pktsource: { cat: 'Network', name: 'Packet Source', tag: 'TEST-PKT', ins: [], outs: ['out'], gp: 0,
+    params: { type: P('Packet', 'select', 'call', [['call', 'Incoming call'], ['parcel', 'Incoming parcel']]), from: P('From', 'text', 'Saahan'), to: P('Addressed to', 'select', 'me', [['me', 'This implement'], ['other', 'Someone else']]) } },
   scanner: { cat: 'Network', name: 'Signature Scanner', tag: 'SCAN', ins: ['in'], outs: ['out'], gp: 40, params: {}, draw: 2 },
   receiver: { cat: 'Network', name: 'Wave Receiver', tag: 'RECV', ins: ['in'], outs: ['out'], gp: 20, params: {} },
   sigmatch: { cat: 'Network', name: 'Signature Match', tag: 'MATCH', ins: ['in', 'id'], outs: ['match', 'other'], gp: 15, params: {} },
@@ -433,6 +438,21 @@ const COMP = {
 // Component text: a one-line summary (hover preview), the full description (Part tab) and what each pin does.
 // Kept separate from the logic so the wording can be edited in one place.
 const INFO = {
+  pktprobe: {
+    short: 'Shows the packet passing through, like a test light.',
+    desc: 'Passes everything through unchanged and shows what packet (if any) is on the line at that point: who it is from, who it is to and what kind it is. Place it anywhere on a data path to see how a packet changes as it moves through the implement. It draws no mana.',
+    pins: { in: 'Any line.', out: 'The same line, unchanged.' },
+  },
+  pktfilter: {
+    short: 'Sends a packet one way or the other by what it holds.',
+    desc: 'Checks one field of the packet on its line (who it is from, who it is to, or its type) against the value you set, ignoring capitals. A match leaves through pass, anything else through other, so you can route calls from one friend to a display and everything else to a log, or only accept parcels. A line with no packet fails here.',
+    pins: { in: 'A line carrying a packet.', pass: 'Packets that match.', other: 'Packets that do not.' },
+  },
+  pktsource: {
+    short: 'A test part that injects a packet onto the board.',
+    desc: 'For testing designs: it constantly puts out an incoming packet you write (a call or parcel, who it is from, and whether it is addressed to this implement), as if a Wave Receiver had just heard it, with 1 SP to carry it. It does not exist as a real part, so take it out before the design is finished.',
+    pins: { out: 'The test packet.' },
+  },
   smarttrig: {
     short: 'A Trigger Rune that only fires when the full cost is ready.',
     desc: 'Works like a Trigger Rune, but checks first. If the capacitor, cell or charges behind it cannot pay the whole cost, it holds back instead of firing a weak or failed effect, and nothing is spent. Press it again once the charge is ready.',
@@ -1052,11 +1072,33 @@ function sig(mana, srcId, kind) {
 }
 function clone(s) {
   return Object.assign({}, s, { el: s.el.slice(), mods: Object.assign({}, s.mods), data: s.data ? Object.assign({}, s.data) : null,
-    src: Object.assign({}, s.src), trace: s.trace.slice(), filters: (s.filters || []).slice() });
+    src: Object.assign({}, s.src), trace: s.trace.slice(), filters: (s.filters || []).slice(), hops: (s.hops || []).slice() });
 }
 function scale(s, f) { const c = clone(s); if (c.kind !== 'data') { c.mana *= f; c.regen *= f; c.stored *= f; } return c; }
 
 // Combine several signals arriving at one component. Returns {sig, warn}
+// what a packet holds, as label/value pairs for the trace and wire tags
+function packetFields(d) {
+  if (!d) return [];
+  const f = [];
+  if (d.incoming) { f.push(['Type', d.incoming.type === 'parcel' ? 'Parcel' : 'Call'], ['From', d.incoming.from || '?'], ['To', d.incoming.toMe ? (d.incoming.who || 'this implement') : 'someone else']); if (d.incoming.mine) f.push(['Checked against', d.incoming.mine]); }
+  if (d.addressed) { f.push(['Type', 'Package'], ['To', d.recipient || '?'], ['Sender', d.sender ? `${d.sender.name} (${d.sender.id})` : 'anonymous']); }
+  if (d.id && !d.addressed && !d.incoming) f.push(['Identity', `${d.name} · ${d.race} · age ${d.age}`], ['ID', d.id]);
+  return f;
+}
+// one line of a packet's trace: what this part did with it
+function hopNote(c, p, s, st) {
+  const d = s.data || {};
+  switch (c.type) {
+    case 'idrune': return `Stamped ${d.name} · ${d.id}`;
+    case 'encoder': return `Addressed to ${d.recipient || '?'}${d.sender ? ` from ${d.sender.name} (${d.sender.id})` : ', with no sender'}`;
+    case 'receiver': return d.incoming ? `Heard a ${d.incoming.type} from ${d.incoming.from}` : 'Heard a wave';
+    case 'lock': return 'Holder is the bonded owner: passed';
+    case 'enable': return 'Gate open (en is live): passed';
+    case 'pktsource': return `Test packet: a ${d.incoming ? d.incoming.type : 'packet'} from ${d.incoming ? d.incoming.from : '?'}`;
+    default: return st.note || 'Passed through';
+  }
+}
 function combine(list) {
   list = list.filter(Boolean);
   if (!list.length) return { sig: null };
@@ -1069,6 +1111,7 @@ function combine(list) {
     const s = list[i];
     out.mana += s.mana; out.regen += s.regen; out.stored += s.stored;
     for (const e of s.el) if (!out.el.includes(e)) out.el.push(e);
+    if (s.data && !out.data) { out.data = Object.assign({}, s.data); out.hops = (s.hops || []).slice(); }
     if (s.spell) { if (out.spell && out.spell !== s.spell) return { sig: null, fail: 'Two different spell patterns meet here and cancel out' }; out.spell = s.spell; }
     if (s.attune) { if (out.attune && out.attune !== s.attune) return { sig: null, fail: `${s.attune} and ${out.attune} mana meet here and cancel out` }; out.attune = s.attune; }
     for (const k in s.mods) if (k === 'adj') out.mods.adj = Math.max(out.mods.adj, s.mods.adj); else out.mods[k] = out.mods[k] || s.mods[k];
@@ -1622,6 +1665,7 @@ function run(board, pressed, ctx, lib) {
         if (s0.kind === 'data') { st.state = 'fail'; st.note = 'Needs a powered payload on the in pin (data goes on the id pin)'; break; }
         const s = drawFrom(s0, def.draw); if (!s) break;
         const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ctx.recipientName || 'recipient' });
+        if (idS && idS.hops) o.hops = idS.hops.slice();
         if (!idS || !idS.data) st.warn = 'No sender ID on the id pin: packages go out anonymous and can\'t be returned';
         out.out = pass(o); break;
       }
@@ -1654,6 +1698,23 @@ function run(board, pressed, ctx, lib) {
         if (!s.data || !s.data.incoming) { st.state = 'fail'; st.note = 'Only sorts incoming waves'; break; }
         const o = clone(s); if (s.data.incoming.type === 'parcel') out.parcel = pass(o); else out.call = pass(o); break;
       }
+      case 'pktprobe': { const s = one('in'); if (!powered(s)) break; const o = clone(s); out.out = pass(o);
+        st.note = s.data ? 'Packet: ' + (packetFields(s.data).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'no readable fields') : 'No packet on this line (plain mana or a signal)'; break; }
+      case 'pktfilter': {
+        const s = one('in'); if (!powered(s)) break;
+        if (!s.data) { st.state = 'fail'; st.note = 'No packet on this line to check'; break; }
+        const d = s.data, inc = d.incoming, want = String(p.value || '').trim().toLowerCase();
+        const val = p.field === 'type' ? (inc ? inc.type : d.addressed ? 'package' : 'identity') : p.field === 'from' ? (inc ? inc.from : d.sender ? d.sender.name : d.name) || '' : (inc ? (inc.toMe ? 'me' : 'someone else') : d.recipient) || '';
+        const hit = String(val).toLowerCase() === want; const o = clone(s);
+        if (hit) { out.pass = pass(o); st.note = `${p.field === 'type' ? 'Type' : p.field === 'from' ? 'From' : 'To'} is ${val}: out through pass`; }
+        else { out.other = pass(o); st.note = `${p.field === 'type' ? 'Type' : p.field === 'from' ? 'From' : 'To'} is ${val || 'blank'}, not ${p.value}: out through other`; }
+        break;
+      }
+      case 'pktsource': {
+        const o = sig(1, id, 'pulse'); sources[id] = { kind: 'intake', rate: 0 };
+        o.data = { incoming: { type: p.type, from: p.from || 'Saahan', toMe: p.to !== 'other' } };
+        out.out = pass(o); st.note = `Test packet: ${p.type} from ${p.from || 'Saahan'}${p.to === 'other' ? ' (to someone else)' : ''}`; break;
+      }
       case 'scanner': { const s0 = one('in'); if (!powered(s0)) break; const s = drawFrom(s0, def.draw); if (!s) break; const o = clone(s); o.mods.scanner = true; out.out = pass(o); break; }
       default: {
         if (def.emitter) {
@@ -1665,6 +1726,7 @@ function run(board, pressed, ctx, lib) {
             const r = resolve(s, c, p, ctx, lib, board);
             r.emitter = id; r.trace = s.trace.concat(id); r.src = Object.keys(s.src);
             if (s0.notes && s0.notes.length) { r.lines = (r.lines || []).concat(s0.notes); if (s0.delay) r.delay = s0.delay; }
+            if (s0.data) r.packet = { fields: packetFields(s0.data), hops: (s0.hops || []).concat([{ id, type: c.type, name: def.name, note: r.ok ? (r.title || 'Received') : r.fail }]) };
             if (r.ok && r.sustain) costs.push({ id: r.sustain.coil, label: `Sustain Coil: ${SPELLS[r.spell].name} every ${dur(r.sustain.every)}`, rate: r.sustain.rate });
             results.push(r);
             if (!r.ok) { st.state = 'fail'; st.note = r.fail; }
@@ -1672,6 +1734,8 @@ function run(board, pressed, ctx, lib) {
         }
       }
     }
+    // packets: every part a data-carrying signal leaves adds a line to its trace
+    { const seenP = new Set(); for (const port in out) { const so = out[port]; if (!so || !so.data || seenP.has(so)) continue; seenP.add(so); so.hops = (so.hops || []).concat([{ id, type: c.type, name: COMP[c.type].name, note: hopNote(c, p, so, st) }]); } }
     // fan-out: a pin wired to several parts splits its signal evenly
     for (const port in out) {
       const s = out[port]; if (!s) continue;
@@ -1697,7 +1761,8 @@ function run(board, pressed, ctx, lib) {
         for (const cc of net.coolers) if (status[cc.id]) status[cc.id].warn = msg; warns.push({ id: net.coolers[0].id, msg: `Active Cooler: ${msg}`, issue: true }); }
       else if (need > 0) for (const cc of net.coolers) if (status[cc.id] && status[cc.id].state !== 'fail') status[cc.id].note = (status[cc.id].note || '') + `; keeping up with ${fmt(need)} heat/s`; } }
   const wireAtt = {}; for (const [wid, s] of Object.entries(wireSig)) if (s && s.attune) wireAtt[wid] = s.attune;
-  return { results, status, sources, live, warns, looped, log, metered, costs, modules, modOut, wireAtt };
+  const wirePkt = {}; for (const [wid, sg] of Object.entries(wireSig)) if (sg && sg.data) wirePkt[wid] = packetFields(sg.data);
+  return { results, status, sources, live, warns, looped, log, metered, costs, modules, modOut, wireAtt, wirePkt };
 }
 
 const INSTANT = 1;            // seconds: a Spell Matrix holds nothing, so it can only take what reaches it in this moment
@@ -1782,7 +1847,7 @@ function resolve(s, comp, p, ctx, lib, board) {
     const mine = inc.who || 'the holder';
     if (comp.type === 'arrival') {
       if (inc.type !== 'parcel') { R.title = 'Incoming call'; R.text = `A call from ${inc.from} reaches the holder through the caller's own Message spell; nothing forms at the pad.`; return R; }
-      R.title = 'Parcel received'; R.text = `A package from ${inc.from} re-forms within 5 ft of the implement, addressed to ${mine} (${inc.mine}).`;
+      R.title = 'Parcel received'; R.text = `A package from ${inc.from} re-forms within 5 ft of the implement, addressed to ${mine}${inc.mine ? ` (${inc.mine})` : ''}.`;
       R.outcome = { ok: true, msg: `${it.name} from ${inc.from} arrives.` }; return R;
     }
     if (comp.type === 'display') { R.title = 'Caller display'; R.text = `Shows "${inc.type === 'call' ? 'Call' : 'Parcel'} from ${inc.from}".`; return R; }
@@ -1892,9 +1957,21 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (comp.type === 'mast') return fail(`A Relay Mast is tower equipment; ${sp.name} has to go out through a Wave Antenna, an Uplink or an ordinary emitter`);
   // spells turned the wrong way
   if (shp && shp.kind === 'inner' && sp.dtype && !sp.heal) R.warn.push(p.target === 'pilot' ? `${sp.name} is a damaging spell turned inward on the pilot: it hits the pilot` : `${sp.name} is a damaging spell turned inward: it hits the implement itself`);
-  if (/^Self$/.test(sp.range || '') && shp && (shp.kind === 'single' || shp.kind === 'area')) R.warn.push(`${sp.name} only works on the caster, so the ${def.name} can't send it anywhere`);
-  if (s.mods.touch || (shp && shp.kind === 'touch')) { r.range = sp.rune ? sp.range : 'Touch'; if (shp && !sp.rune && /each creature|creatures in/.test(sp.target || '')) { r.target = 'one creature you touch'; R.lines.push(`The ${def.name} narrows the spell to the creature you touch.`); } }
-  if (shp && shp.kind === 'single') { r.range = shp.range; if (/each creature|creatures in/.test(sp.target || '')) { r.target = 'one creature'; R.lines.push(`The ${def.name} narrows the spell to one target.`); } }
+  // range: a spell keeps its own delivery; emitters can shorten or redirect it, never stretch touch or self spells
+  const rgS = sp.range || '', isTouch = /^touch/i.test(rgS), isSelf = /^self/i.test(rgS);
+  const isArea = !isTouch && !isSelf && /each creature|creatures in|radius|sphere|cube|cone|line/i.test(sp.target || '');
+  const multi = /creatures|targets/i.test(sp.target || '') && !isArea;
+  if (!sp.rune && shp && (shp.kind === 'single' || shp.kind === 'area') && (isTouch || isSelf))
+    return fail(isSelf ? `${sp.name} only works on the caster, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}` : `${sp.name} has a range of touch, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}. To use a touch spell at range, launch a second implement that casts it on contact`);
+  if (s.mods.touch || (shp && shp.kind === 'touch')) {
+    if (sp.rune) r.range = sp.range;
+    else { r.range = 'Touch';
+      if (isArea) { R.lines.push('Delivered by touch, it goes off where you touch: the full area is centred on you, so you are caught in it too.'); R.warn.push(`The wielder is inside ${sp.name}'s area`); }
+      else if (multi) { r.target = 'one creature you touch'; R.lines.push(`The ${def.name} narrows the spell to the creature you touch.`); }
+      else if (sp.roll === 'atk' && !isTouch) R.lines.push('Delivered by touch: make a melee spell attack instead of a ranged one.'); } }
+  if (shp && shp.kind === 'single' && !sp.rune) { r.range = shp.range;
+    if (isArea) R.lines.push(`The ${def.name} fires it as a shell that bursts at a point within ${shp.range}, with its full area.`);
+    else if (multi) { r.target = 'one creature'; R.lines.push(`The ${def.name} narrows the spell to one target.`); } }
   if (shp && shp.kind === 'area' && !sp.rune) { r.range = shp.range; r.target = shp.target; if (sp.roll === 'atk') r.areaSave = true; R.lines.push(`The ${def.name} reshapes the spell into ${shp.area}.` + (sp.roll === 'atk' ? ' Spread over an area, the attack roll becomes a Dexterity save: full damage on a failure, half on a success.' : '')); }
   if (s.mods.object) {
     if (!sp.transfer && sp.target && /creature/.test(sp.target)) R.warn.push('Object Targeter on a spell that only affects creatures: it now has no valid target');
@@ -1923,7 +2000,9 @@ function resolve(s, comp, p, ctx, lib, board) {
       R.sustain = { coil: su.coil, every: d0, ext: su.ext, casts, rate, total: cost * casts };
       R.lines.push(`Sustain Coil: recast every ${dur(d0)} for up to ${dur(su.ext)}, ${casts} casts at ${fmt(cost)} SP each (${fmt(cost * casts)} SP in all), draining ${rate < 0.1 ? rate.toFixed(3) : fmt(rate)} mana/s while it runs.`); } }
   if (s.mods.clock) { const rr = cost * MANA_PER_SP / s.mods.clock; R.lines.push(`Recast automatically every ${dur(s.mods.clock)}: ${rr < 0.1 ? rr.toFixed(3) : fmt(rr)} mana/s.`); }
-  R.text = sp.say(r);
+  R.text = sp.say(r).replace(/\bwithin Touch\b/g, 'where you touch').replace(/\bat a point where you touch\b/g, 'where you touch').replace(/ within Self \([^)]*\)/g, '');
+  if (r.range === 'Touch' && sp.roll === 'atk' && !/^touch/i.test(sp.range || '')) R.text = R.text.replace(/Ranged spell attack/g, 'Melee spell attack');
+  if (r.areaSave) R.text = R.text.replace(/(Ranged|Melee) spell attack \([^)]*\)[^;]*; on a hit it deals ([^.]*?) damage/, `Each makes a Dexterity saving throw (${r.dc}), taking $2 damage on a failure, or half as much on a success`);
   if (comp.type === 'ward' || (comp.type === 'inner' && p.target !== 'pilot')) {
     const sec = comp.type === 'inner' ? 'the implement' : ({ whole: 'the whole suit', chest: 'the chest plates', back: 'the back plates', arms: 'the arm plates', legs: 'the leg plates' }[p.section] || 'the plating');
     const WT = { stoneskin: `Hardens ${sec}: resistance to nonmagical bludgeoning, piercing and slashing damage${p.section === 'whole' || comp.type === 'inner' ? '' : ' against blows that land there'}.`,
@@ -2337,7 +2416,7 @@ function analyse(board, ctx, lib) {
   { const sw = new Set(signalWires(board)); for (const w of board.wires) if (sw.has(w.id)) { const z = board.comps.find(c => c.id === w.to[0]); if (!z) continue; const ok = LOGIC_PINS[z.type]; if (ok === true || (ok && ok.includes(w.to[1])) || (z.type === 'enable')) continue;
       const m = `${COMP[z.type].name}: a signal wire goes into its ${w.to[1]} pin, but it needs mana. Use an Enable Gate to let the signal switch a power line`; if (!issues.some(i => i.msg === m)) issues.push({ id: z.id, msg: m }); } }
   if (!board.comps.some(c => COMP[c.type] && COMP[c.type].emitter) && !board.comps.some(c => c.type === 'modout' || c.type === 'warmsup' || c.type === 'coolsup' || c.type === 'cryolock')) issues.push({ msg: 'No emitter: the mana has nowhere to come out' });
-  if (!board.comps.some(c => COMP[c.type] && (COMP[c.type].cat === 'Power' || c.type === 'modin'))) issues.push({ msg: 'No power source' });
+  if (!board.comps.some(c => COMP[c.type] && (COMP[c.type].cat === 'Power' || c.type === 'modin' || c.type === 'pktsource'))) issues.push({ msg: 'No power source' });
   const gp = board.comps.reduce((a, c) => a + partGp(c, lib), 0);
   const running = { total: passive.costs.reduce((a, x) => a + x.rate, 0), items: passive.costs, modules: passive.modules };
   const wireAtt = Object.assign({}, passive.wireAtt); for (const f of fns) Object.assign(wireAtt, f.run.wireAtt || {});
