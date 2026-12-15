@@ -1962,7 +1962,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   const isArea = !isTouch && !isSelf && /each creature|creatures in|radius|sphere|cube|cone|line/i.test(sp.target || '');
   const multi = /creatures|targets/i.test(sp.target || '') && !isArea;
   if (!sp.rune && shp && (shp.kind === 'single' || shp.kind === 'area') && (isTouch || isSelf))
-    return fail(isSelf ? `${sp.name} only works on the caster, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}` : `${sp.name} has a range of touch, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}. To use a touch spell at range, launch a second implement that casts it on contact`);
+    return fail(isSelf ? `${sp.name} only works on the caster, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}` : `${sp.name} has a range of touch, so the ${def.name} can't ${shp.kind === 'single' ? 'send it anywhere' : 'spread it over an area'}`);
   if (s.mods.touch || (shp && shp.kind === 'touch')) {
     if (sp.rune) r.range = sp.range;
     else { r.range = 'Touch';
