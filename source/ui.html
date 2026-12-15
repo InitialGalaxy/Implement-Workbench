@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Implement Workbench</title>
+<style>
+:root{--bg:#111316;--panel:#191c21;--panel2:#20242a;--line:#2d3239;--text:#e8e4da;--dim:#9aa0a8;--brass:#d9a441;--mana:#5fe6ff;--bad:#ff6257;--warn:#f0b84a;--good:#62d48e;--pcb:#0d3a2b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:#4a525c}
+button.primary{background:#2b5f73;border-color:#3b7f98}
+button.fire{background:#164a57;border-color:#2a8ea6;color:#bff6ff;font-weight:600}
+button.danger{color:#ffb3ad}
+select,input[type=text],input[type=number],textarea{background:#0f1114;border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
+textarea{width:100%;resize:vertical}
+#app{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);height:100vh}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:13px;margin:0 6px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);white-space:nowrap}
+#bname{width:220px;font-weight:600}
+#libsel{max-width:220px}
+.sp{flex:1}
+.hact{display:contents}
+main{display:grid;grid-template-columns:200px 1fr 390px;min-height:0}
+#palette{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:6px 6px 20px}
+.pcat{margin:8px 2px 4px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:6px}
+.pcat i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.pitem{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:6px;cursor:grab;user-select:none;touch-action:none;border:1px solid transparent}
+.pitem:hover{background:var(--panel2)}
+.pitem.armed{border-color:var(--mana);background:#13323a}
+.pitem b{font:700 8px ui-monospace,Menlo,Consolas,monospace;background:#0b0c0e;border-left:3px solid;padding:2px 4px;border-radius:3px;min-width:52px;text-align:center;display:flex;flex-direction:column;align-items:center;color:#dfe5ea}
+.pitem b em{font-style:normal;color:#9aa3ab;letter-spacing:.04em}
+.bigsym{display:flex;justify-content:center;background:#0b3326;border:1px solid #1c5a44;border-radius:8px;padding:10px;margin:8px 0;color:#e8efe9}
+.pitem span{font-size:12.5px}
+#stage{position:relative;overflow:auto;background:#0a0c0f}
+@media (pointer:coarse){#stage{touch-action:none}}
+#svg{display:block;touch-action:none;cursor:grab}
+#svg.panning,#svg.panning *{cursor:grabbing!important}
+#stagebar{position:sticky;top:0;left:0;z-index:5;display:flex;gap:6px;align-items:center;padding:6px 8px;background:rgba(10,12,15,.85);backdrop-filter:blur(3px);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--dim);flex-wrap:wrap}
+#stagebar button{padding:3px 8px}
+#hint{flex:1;min-width:160px;line-height:1.35;height:2.7em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#hint.on{color:var(--mana)}
+#side{overflow:auto;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;border:0;border-radius:0;background:none;padding:9px 4px;color:var(--dim);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--text);border-bottom-color:var(--brass)}
+.pane{padding:12px;display:none}
+.pane.on{display:block}
+h2{font-size:15px;margin:0 0 6px}
+h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:14px 0 6px}
+.muted{color:var(--dim)}
+.small{font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row label{min-width:120px;color:var(--dim);font-size:12.5px}
+.row > select,.row > input{flex:1}
+.fn{border:1px solid var(--line);border-radius:8px;margin:10px 0;background:var(--panel2);overflow:hidden}
+.fn.viewing{border-color:#2a8ea6}
+.fnh{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.fnh .t{flex:1}
+.fnh .t b{display:block}
+.fnh .t small{color:var(--dim)}
+.res{padding:8px 10px;border-top:1px dashed var(--line)}
+.res:first-of-type{border-top:0}
+.res .rt{font-weight:600}
+.res.bad .rt{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.chip{font-size:11.5px;background:#0f1114;border:1px solid var(--line);border-radius:10px;padding:1px 7px;color:#cfd3d8}
+.out{margin-top:6px;padding:6px 8px;border-radius:6px;font-size:13px}
+.out.ok{background:#12301f;border:1px solid #2c6b45}
+.out.no{background:#36161a;border:1px solid #7a2c2f}
+.warn{color:var(--warn);font-size:12.5px;margin-top:4px}
+.issue{color:var(--warn);font-size:12.5px;cursor:pointer;padding:2px 0}
+.flash{animation:flash 1s ease}
+@keyframes flash{0%{background:#1d4f5c}100%{background:var(--panel2)}}
+#dbg{border:1px solid #806a2c;background:#1f1c12;border-radius:8px;padding:10px;margin:0 0 12px;position:sticky;top:44px;z-index:1;box-shadow:0 6px 16px rgba(0,0,0,.45)}
+#dbg .dh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#dbg .dh b{flex:1 1 100%;color:#ffd27a}
+#dbg .io{font:12px ui-monospace,Menlo,Consolas,monospace;margin:4px 0;padding:5px 7px;background:#121109;border-radius:5px;line-height:1.5}
+#dbg .io .k{color:#c9a24e}
+#dbg .delta{color:#7fdcef}
+#dbg .stp{font-size:12px;color:var(--dim)}
+#dbg input[type=range]{width:100%}
+.wlab{font:700 10px ui-monospace,monospace;fill:#ffe9a8;paint-order:stroke;stroke:#0b3326;stroke-width:3px;pointer-events:none}
+#livebar{display:inline-flex;gap:4px;align-items:center}
+#livebar select{padding:3px 4px;font-size:12px}
+.mono{font:12px ui-monospace,Menlo,Consolas,monospace;color:#bff6ff;min-width:64px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:60;max-width:min(560px,92vw);background:#10262c;border:1px solid #2a8ea6;border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.5);transition:opacity .2s,transform .2s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast b{color:#bff6ff}#toast .ok{color:var(--good)}#toast .bad{color:var(--bad)}
+.press{cursor:pointer;touch-action:none}
+.press circle{fill:#164a57;stroke:#5fe6ff;stroke-width:1.4}
+.press text{font:9px system-ui,sans-serif;fill:#bff6ff;pointer-events:none}
+.press:hover circle{fill:#1f6a7c}
+.handle{fill:#ffd27a;stroke:#5a4410;stroke-width:1.5;cursor:grab;touch-action:none}
+.comp.charged .silkg{color:#c9f7ff}
+.comp.hot .silkg{color:#ff9a6b;filter:drop-shadow(0 0 4px rgba(255,98,87,.8))}
+.comp.cracked .silkg{color:#ff6257;opacity:.75}
+.comp .pv.bad{fill:#ff6257;font-weight:700}
+#liveslot .lrow{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:3px 0}
+#liveslot .lrow b{font:700 11px ui-monospace,monospace;min-width:34px}
+#liveslot .bar{flex:1;height:6px;background:#0f1114;border:1px solid var(--line);border-radius:4px;overflow:hidden;min-width:60px}
+#liveslot .bar i{display:block;height:100%;background:var(--mana)}
+#liveslot .bar.h i{background:var(--bad)}
+#liveslot .lt{min-width:120px;text-align:right;color:var(--dim)}
+.livebox{border:1px solid #2a8ea6;background:#0f2228;border-radius:8px;padding:10px;margin:0 0 12px}
+.livebox .rounds{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.livebox .rnd{margin:6px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:rgba(255,255,255,.02)}
+.livebox .rnd .rh{font-weight:700;color:#ffd27a;font-size:12.5px;margin-bottom:3px}
+.livebox .rnd>summary{cursor:pointer;list-style:none;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.livebox .rnd>summary::-webkit-details-marker{display:none}
+.livebox .rnd>summary::before{content:'▸';color:var(--dim);font-size:11px;width:10px}
+.livebox .rnd[open]>summary::before{content:'▾'}
+.livebox .rnd>summary .rsum{margin-left:auto;font-weight:400;color:#bff6ff;font-size:12px}
+.livebox .rnd[open]>summary{margin-bottom:4px}
+.livebox .rnd .rsp{color:#bff6ff;margin-bottom:3px}
+.livebox .rnd .rl{font-size:12px;line-height:1.45}
+.livebox .lrow{display:flex;gap:10px;align-items:baseline;margin:2px 0}
+.livebox .lg{font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}
+#print{position:fixed;inset:0;z-index:100;background:#0b0d10;overflow:auto;padding:20px 24px}
+#share{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#share[hidden],#spells[hidden],#ghlib[hidden]{display:none}
+#ghlib{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#ghlib .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
+#ghlib h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}#ghlib p{margin:0}#ghlib label{display:flex;flex-direction:column;gap:3px}#ghlib .srow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#ghlib .sp{flex:1}#ghlib ol{margin:4px 0 0 18px;padding:0}#ghlib .bad{color:#ff8b7b}
+#blib.ok{border-color:#3a7f5a}#blib.err{border-color:#a5443a}
+#spells{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#spells .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
+#spells h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
+#spells p{margin:0}#spells .srow{display:flex;align-items:center;gap:6px}#spells .sp{flex:1}
+#splist{border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-height:28vh;overflow:auto}
+#splist .spi{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}#splist .spi:last-child{border-bottom:0}
+#splist .spi .sp{flex:1}#splist .tag{font-size:10.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:#bff6ff}
+.spgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.spgrid label{display:flex;flex-direction:column;gap:3px}.spgrid .wide{grid-column:1/-1}.spgrid label.chk{flex-direction:row;align-items:center;gap:6px;padding-top:16px}
+.spgrid input[type=text],.spgrid input[type=number],.spgrid select,.spgrid textarea{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 7px;color:inherit;font:inherit}
+@media (max-width:560px){.spgrid{grid-template-columns:1fr}}
+#share .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(520px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px}
+#share h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
+#share p{margin:0}
+#share label{display:flex;flex-direction:column;gap:4px}
+#share input[type=text]{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#share .srow{display:flex;align-items:center;gap:6px}
+#share .sp{flex:1}
+#slist{overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:120px}
+#slist h4{margin:6px 0 2px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#9aa0a8)}
+#slist label{flex-direction:row;align-items:center;gap:8px;padding:3px 0;font-size:13px;cursor:pointer}
+#print .ptop{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#ptitle{font:700 20px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;color:#eef3ee;text-transform:uppercase}
+#psub{color:var(--dim);font-size:13px}
+#pboard svg{width:100%;height:auto;display:block;border-radius:14px}
+#pmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-top:16px}
+#pmeta h3{margin:0 0 6px}
+#pmeta table{border-collapse:collapse;width:100%;font-size:12.5px}
+#pmeta td{padding:3px 8px 3px 0;border-bottom:1px solid var(--line);vertical-align:top}
+#pmeta tr.total td{border-top:2px solid #c9a24e;border-bottom:0;color:#fff;font-weight:700;padding-top:6px}
+#pmeta td:first-child{font:700 11.5px ui-monospace,monospace;color:#fff;white-space:nowrap}
+@media print{#app{display:none}#print{position:static;background:#fff;color:#000}#print .ptop button{display:none}}
+kbd{font:11px ui-monospace,monospace;background:#0f1114;border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.fings{display:flex;flex-wrap:wrap;gap:4px}.fing{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12px;cursor:pointer}.fing.on{border-color:#7fe3ff;color:#bff6ff}.fing input{margin:0}
+.wire.sigw{stroke-width:1.2;stroke-dasharray:5 3;opacity:.85}.wire.sigw.live{stroke:#9cf5c9;opacity:1}
+#tip .tt{border-collapse:collapse;margin-top:6px;font:11px ui-monospace,Menlo,Consolas,monospace}#tip .tt td,#tip .tt th{border:1px solid var(--line);padding:1px 6px;text-align:center}#tip .tt th{color:var(--dim);font-weight:600}
+.comp .cfill{transition:opacity .2s}.comp.cempty .cfill{opacity:.15}
+#bmode{display:none}@media (pointer:coarse){#bmode{display:inline-block}}
+body.viewmode #palette{opacity:.55}
+.chipl{font-size:9.5px;fill:currentColor;opacity:.85}.chipt{font:600 12px ui-sans-serif,system-ui;fill:currentColor;letter-spacing:.3px}
+#tip{position:fixed;z-index:120;width:300px;max-width:calc(100vw - 16px);pointer-events:none;background:#0f1f1a;border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:8px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:12.5px;line-height:1.45;display:none}
+#tip .th{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+#tip .th svg{flex:0 0 auto;background:rgba(255,255,255,.03);border-radius:4px}
+#tip .tn{font-weight:700;font-size:14px}
+#tip .tc{font-size:11px;color:var(--dim)}
+#tip .ts{margin:4px 0 6px}
+#tip .tset{color:#ffd27a;margin-bottom:4px}
+#tip .tpins{margin:4px 0 0;padding:0;list-style:none;font-size:11.5px;color:var(--dim)}
+#tip .tpins b{color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600;margin-right:4px}
+#tip .tst{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:11.5px}
+#tip .tst.fail{color:#ff8f7a}
+#tip .tst.warn{color:#ffcf6b}
+#ghost{position:fixed;pointer-events:none;z-index:50;padding:4px 8px;border-radius:5px;background:#13323a;border:1px solid var(--mana);font:700 11px ui-monospace,monospace;display:none}
+/* svg */
+.wire{fill:none;stroke:#b87333;stroke-width:3.2;stroke-linejoin:round;stroke-linecap:round}
+.wirehit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+.wire.data{stroke:#8a7fd0;stroke-dasharray:2 5}
+.wire.sel{stroke:#ffd27a}
+.wire.live{stroke:var(--mana);stroke-dasharray:7 9;animation:flow .6s linear infinite}
+.wire.coolw{stroke:#c9d6dc;stroke-dasharray:1.5 4;opacity:.9}
+/* attuned mana: charged = electric yellow, heated = ember, frozen = ice */
+.wire.att-charged{stroke:#ffe14d}.wire.att-heated{stroke:#ff6a2b}.wire.att-frozen{stroke:#69b7ff}
+.wire.att-charged.live{stroke:#fff27a}.wire.att-heated.live{stroke:#ff8a4d}.wire.att-frozen.live{stroke:#9fd3ff}
+.wireglow.live.att-charged{stroke:rgba(255,225,77,.22)}.wireglow.live.att-heated{stroke:rgba(255,106,43,.22)}.wireglow.live.att-frozen{stroke:rgba(105,183,255,.22)}
+.attkey{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin:0 4px 0 8px}
+.wireglow{fill:none;stroke:transparent;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.wireglow.live{stroke:rgba(95,230,255,.2)}
+.wire.live.data{stroke:#c3b8ff}
+svg.firing .wire.live{animation-duration:.25s;stroke-width:4}
+@keyframes flow{to{stroke-dashoffset:-16}}
+.comp{cursor:move;touch-action:none}
+.comp .hit{fill:transparent}
+.comp .selbox{pointer-events:none;fill:rgba(255,210,122,.06);stroke:#ffd27a;stroke-width:1.4;stroke-dasharray:5 4}
+.comp .silkg{color:#eef3ee}
+.comp .lead{stroke:currentColor;stroke-width:2.4;fill:none}
+.comp .sym{pointer-events:none}
+.comp.on .silkg{color:#aef3ff;filter:drop-shadow(0 0 3px rgba(95,230,255,.75))}
+.comp.fail .silkg{color:#ff8f87}
+.comp.off .silkg{color:#f3cf7a}
+svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.95))}
+.bubble{cursor:pointer}
+.bubble .bub{fill:#10261f;stroke:var(--brass);stroke-width:1.2}
+.bubble:hover .bub{fill:#1a3a2f}
+.bubble .bubt{font:700 11px ui-monospace,Menlo,Consolas,monospace;fill:#ffd27a;pointer-events:none}
+#bubin{position:fixed;z-index:200;font:700 13px ui-monospace,Menlo,Consolas,monospace;background:#0b1d17;color:#ffd27a;border:1.5px solid var(--brass);border-radius:6px;padding:3px 6px;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.comp .ref{font:700 11px ui-monospace,Menlo,Consolas,monospace;fill:#ffffff;letter-spacing:.04em}
+.comp .nm{font:10.5px system-ui,sans-serif;fill:#b9d3c5}
+.comp .pv{font:9.5px ui-monospace,monospace;fill:#7fdcef}
+.pin{cursor:crosshair;touch-action:none}
+.pin rect{fill:#d8b25a;stroke:#8a6a24;stroke-width:1}
+.pin circle{fill:transparent}
+.pin.pend rect{fill:var(--mana)}
+#svg.wf-out .pin.pin-in rect,#svg.wf-in .pin.pin-out rect{fill:#ffe39a;stroke:#fff8e0}
+#svg.wf-out .pin.pin-out:not(.pend),#svg.wf-in .pin.pin-in:not(.pend){opacity:.3}
+.pin.magnet rect{fill:var(--mana)!important;stroke:#fff!important;stroke-width:1.5}
+.pin.magnet circle{fill:rgba(95,230,255,.22);stroke:var(--mana);stroke-width:1.5}
+.boxsel{fill:rgba(255,210,122,.07);stroke:#ffd27a;stroke-width:1.2;stroke-dasharray:4 3;pointer-events:none}
+.comp.boxhit .hit{fill:rgba(255,210,122,.08);stroke:#ffd27a;stroke-dasharray:3 3}
+#svg.boxing,#svg.boxing *{cursor:crosshair!important}
+.pin:hover rect{fill:#ffe39a}
+.plab{font:8.5px ui-monospace,monospace;fill:#8d949c;pointer-events:none}
+.silk{font:700 13px ui-monospace,monospace;fill:#d9e8df;opacity:.55;letter-spacing:.12em}
+@media (max-width:900px){
+  #app{height:auto;min-height:100vh}
+  main{grid-template-columns:minmax(0,1fr)}
+  #palette{display:flex;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
+  .pcat{display:none}
+  .pitem{flex:0 0 auto;border:1px solid var(--line)}
+  .pitem span{display:none}
+  #stage{height:60vh;height:62svh}
+  #side{border-left:0;border-top:1px solid var(--line)}
+  #bname{width:150px}
+}
+@media (max-width:600px){
+  header{gap:5px;padding:6px 8px}
+  header h1{font-size:11px;letter-spacing:.1em;width:100%;margin:0}
+  #bname{flex:1 1 130px;width:auto;font-size:14px}
+  #libsel{flex:1 1 130px;width:0;max-width:none;font-size:14px}
+  .hact{display:flex;gap:5px;width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:none}
+  .hact::-webkit-scrollbar{display:none}
+  .hact button{flex:0 0 auto;padding:6px 10px;font-size:13px}
+  .hact .sp{display:none}
+  #palette{padding:4px}
+  #stagebar{padding:4px 6px;gap:4px;font-size:11.5px}
+  #hint{min-width:100%;order:9;font-size:11px;height:2.7em}
+  #stagebar button,#stagebar select{font-size:12px;padding:4px 7px}
+  #livebar{gap:3px}
+  #livebar select{max-width:82px}
+  .tabs button{font-size:13px;padding:9px 4px}
+  #side{font-size:13.5px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>⚙ Implement Workbench</h1>
+  <input id="bname" type="text" aria-label="Implement name">
+  <select id="libsel" aria-label="Library"></select>
+  <div class="hact">
+  <button id="bnew">New</button>
+  <button id="bsave" class="primary">Save</button>
+  <button id="bundo" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <span class="sp"></span>
+  <button id="bprint">Print view</button>
+  <button id="blib" title="Sync your library with your private GitHub repository" hidden>Library</button>
+  <button id="bspells" title="Add your own spells for Spell Matrices">Spells</button>
+  <button id="bexp">Export</button>
+  <button id="bimp">Import</button>
+  <button id="bshare" class="fire" title="Download a copy of this workbench, with the implements you pick, to give to other people">Share</button>
+  <button id="bdel" class="danger" title="Delete from My implements">Delete</button>
+  </div>
+  <input id="fimp" type="file" accept=".json,application/json" hidden>
+</header>
+<main>
+  <nav id="palette" aria-label="Components"></nav>
+  <section id="stage">
+    <div id="stagebar">
+      <span id="hint">Drag a part onto the board, or tap it then tap the board.</span>
+      <button id="bmode" title="Switch between viewing (taps select, drags scroll) and editing (drag to move and wire)"></button><span id="livebar"><button id="lrun" class="fire" title="Run the mana clock">▶ Live</button><button id="lround" title="Run one 6-second round, then pause (track the implement turn by turn)">⏭ +1 round</button><select id="lspeed" title="Simulation speed"><option value="1">1×</option><option value="6">1 round/s</option><option value="10">10×</option><option value="60" selected>1 min/s</option><option value="600">10 min/s</option><option value="3600">1 h/s</option></select><span id="lclock" class="mono"></span><button id="lreset" title="Reset the live run" style="display:none">↺</button></span><button id="vclr" title="Clear the test highlight" style="display:none">✕ Clear test</button><button id="btidy" title="Lay the parts out in flow order and re-route every wire (undoable)">Tidy up</button><button id="zout" title="Zoom out">−</button><button id="zin" title="Zoom in">+</button><button id="zfit">Fit</button>
+    </div>
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  </section>
+  <aside id="side">
+    <div class="tabs"><button data-tab="test" class="on">Test bench</button><button data-tab="part">Part</button></div>
+    <div class="pane on" id="p-test"></div>
+    <div class="pane" id="p-part"></div>
+  </aside>
+</main>
+</div>
+<div id="ghlib" hidden><div class="sbox" id="ghbox"></div></div>
+<div id="share" hidden><div class="sbox">
+  <h2>Share workbench</h2>
+  <p class="small muted">Downloads a copy of this workbench as one HTML file, including your custom spells. Whoever you give it to opens it in any browser, with no internet or account, and can test, change and save the implements you include.</p>
+  <label class="small">Title<input id="stitle" type="text"></label>
+  <div class="srow"><b class="small">Implements to include</b><span class="sp"></span><button id="sall">All</button><button id="snone">None</button></div>
+  <div id="slist"></div>
+  <div id="snote" class="small muted"></div>
+  <div class="srow"><span class="sp"></span><button id="scancel">Cancel</button><button id="sgo" class="fire">Download</button></div>
+</div></div>
+<div id="spells" class="dlgwrap" hidden><div class="sbox">
+  <h2>Spells</h2>
+  <p class="small muted">Add your own spells. They appear in every Spell Matrix's list (marked ★) and work like the built-in spells: their level sets the SP cost, damage and healing can upcast, and concentration spells can be held by a Concentration Core.</p>
+  <div id="splist"></div>
+  <div class="spform">
+    <div class="srow"><b class="small" id="spftitle">New spell</b><span class="sp"></span></div>
+    <div class="spgrid">
+      <label class="small">Name<input id="sp_name" type="text" maxlength="60" placeholder="e.g. Frost Lance"></label>
+      <label class="small">Level<select id="sp_lvl"><option value="0">Cantrip</option><option value="1" selected>1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option></select></label>
+      <label class="small chk"><input id="sp_conc" type="checkbox"> Needs concentration</label>
+      <label class="small">Duration<select id="sp_dur"></select></label>
+      <label class="small">Casting time<select id="sp_time"><option>action</option><option>bonus action</option><option>reaction</option><option>1 minute</option><option>10 minutes</option></select></label>
+      <label class="small">Range<input id="sp_range" type="text" maxlength="40" placeholder="e.g. 60 ft, Touch, Self"></label>
+      <label class="small wide">Target<input id="sp_target" type="text" maxlength="80" placeholder="e.g. one creature, each creature in a 20 ft radius"></label>
+      <label class="small">Effect<select id="sp_effect"><option value="none">No roll (utility)</option><option value="atk">Spell attack</option><option value="save">Saving throw</option><option value="auto">Automatic damage</option><option value="heal">Healing</option></select></label>
+      <label class="small sp_dice">Dice<span class="srow"><input id="sp_dn" type="number" min="1" max="40" value="1" style="width:56px"> d <select id="sp_ds"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></span></label>
+      <label class="small sp_dmg">Damage type<select id="sp_dtype"></select></label>
+      <label class="small sp_save">Save<select id="sp_save"></select></label>
+      <label class="small chk sp_save"><input id="sp_half" type="checkbox"> Half damage on a success</label>
+      <label class="small sp_up">Extra dice per level above<input id="sp_up" type="number" min="0" max="10" value="1"></label>
+      <label class="small wide">Description<textarea id="sp_desc" rows="3" maxlength="600" placeholder="What the spell does, in a sentence or two"></textarea></label>
+    </div>
+    <div class="srow"><span id="spmsg" class="small muted sp"></span><button id="spnew">Clear</button><button id="spsave" class="fire">Save spell</button></div>
+  </div>
+  <div class="srow"><span class="sp"></span><button id="spclose">Done</button></div>
+</div></div>
+<div id="ghost"></div><div id="tip" role="tooltip"></div><div id="toast"></div>
+<div id="print" hidden><div class="ptop"><div><div id="ptitle"></div><div id="psub"></div></div><span class="sp"></span><button id="ppng" class="fire">Save PNG</button><button id="pdo">Print</button><button id="pclose" class="primary">Close</button></div><div id="pboard"></div><div id="pmeta"></div></div>
+<script type="application/json" id="iw-pack">null</script>
+<script type="application/json" id="iw-tpl">/*TPL*/</script>
+<script id="iw-web">/*WEB*/</script>
+<script id="iw-engine">/*ENGINE*/</script>
+<script id="iw-examples">/*EXAMPLES*/</script>
+<script id="iw-symbols">/*SYMBOLS*/</script>
+<script>
+(function(){
+'use strict';
+const G=20, BW=92, BH=42, CW=5, CH=3;
+// part footprint in grid units: Module Chips are double size
+const cw=c=>c&&c.type==='module'?10:CW, ch=c=>c&&c.type==='module'?6:CH;
+// a Module Chip's pins sit on grid lines (1 grid apart, closer only when there are more than five)
+function chipPinY(n,i){const sp=n<=5?G:4*G/Math.max(1,n-1);const top=n<=5?(ch({type:'module'})*G-(n-1)*sp)/2:G;return Math.round(top+i*sp)}
+const NS='http://www.w3.org/2000/svg';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(k==='iw.saved'||k==='iw.spells')try{ghChanged()}catch(e){}return true}catch(e){return false}}};
+const PACK=(()=>{try{return JSON.parse(document.getElementById('iw-pack').textContent)}catch(e){return null}})();
+let SPELLS_MINE=(()=>{const a=store.get('iw.spells',[]);const mine=Array.isArray(a)?a:[];const pk=PACK&&Array.isArray(PACK.spells)?PACK.spells:[];for(const x of pk)if(x&&!mine.some(m=>m&&m.id===x.id))mine.push(x);return IW.registerSpells(mine)})();
+function saveSpells(list){SPELLS_MINE=IW.registerSpells(list);store.set('iw.spells',SPELLS_MINE)}
+// custom spells a set of boards uses (so exports and shared copies carry them)
+function spellsUsed(boards){const ids=new Set();for(const b of boards)for(const c of (b&&b.comps)||[])if(c.type==='matrix'&&c.params&&String(c.params.spell||'').startsWith('x-'))ids.add(c.params.spell);return SPELLS_MINE.filter(x=>ids.has(x.id))}
+function mergeSpells(list){if(!Array.isArray(list)||!list.length)return 0;const mine=SPELLS_MINE.slice();let n=0;for(const x of list){const c=IW.cleanSpell(x);if(c&&!mine.some(m=>m.id===c.id)){mine.push(c);n++}}if(n)saveSpells(mine);return n}
+const WEB=!!window.IW_WEB&&!PACK;
+const EX=(PACK&&Array.isArray(PACK.boards)?PACK.boards:WEB?[]:IW_EXAMPLES()).filter(b=>b&&typeof b==='object').map(b=>{const k=b.key,c=migrate(b);c.key=k||c.key;return c});
+const TITLE=PACK&&PACK.title||'Implement Workbench';
+let saved=(()=>{const raw=store.get('iw.saved',[]);return (Array.isArray(raw)?raw:[]).filter(b=>b&&typeof b==='object'&&Array.isArray(b.comps)).map(b=>{const c=migrate(b);c.key=c.key||('b'+Math.random().toString(36).slice(2,9));return c})})();
+const S={group:[],pendPts:[],board:null,src:null,sel:null,armed:null,pend:null,zoom:1,ctx:IW.defaultCtx(),view:null,an:null,tab:'test',undo:[]};
+
+function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function cloneB(b){const c=JSON.parse(JSON.stringify(b));delete c.example;return c}
+function library(){return [S.board,...saved.filter(b=>b.key!==S.board.key),...EX]}
+function commit(){S.undo.push(JSON.stringify(S.board));if(S.undo.length>80)S.undo.shift()}
+function undo(){if(!S.undo.length)return;S.board=JSON.parse(S.undo.pop());S.sel=null;S.group=[];changed()}
+function persist(){store.set('iw.cur',{board:S.board,src:S.src})}
+
+function migrate(b){if(!b||typeof b!=='object')b={};for(const c of Array.isArray(b.comps)?b.comps:[]){if(!c||typeof c!=='object')continue;if(c.type==='shock'||c.type==='knuckle')c.type='contact';if(c.type==='ward'){c.type='inner';c.params={target:'implement',energy:(c.params||{}).energy||'fire'}}}return IW.cleanBoard(b)}
+function load(b,src){b=migrate(JSON.parse(JSON.stringify(b)));const wasRunning=S.running;S.running=false;S.live=null;S.liveFire=null;S.liveLog=[];S.roundLog=[];S.roundSnap=null;S.seenFires={};S.flash={};S.board=cloneB(b);if(!S.board.key)S.board.key=uid('b');S.src=src;S.sel=null;S.group=[];S.pend=null;S.view=null;S.undo=[];changed();fit();renderLib();if(wasRunning)liveToggle();else liveBar()}
+
+// ---------------------------------------------------------------- palette
+// ---------------------------------------------------------------- hover preview
+const TIP={timer:0,key:null};
+function tipRun(){const LF=S.liveFire;if(LF&&LF.run)return LF.run;if(S.view!=null&&S.an&&S.an.fns[S.view])return S.an.fns[S.view].run;return S.an&&S.an.passive}
+function tipHTML(type,c){const d=IW.COMP[type];if(!d)return '';
+  const gp=c?IW.partGp(c,library()):IW.partGp({id:'_tip',type,params:IW.defParams(type)},library());
+  const PN=c?IW.pinsOf(c):{ins:d.ins,outs:d.outs};const pins=[...PN.ins.map(p=>[p,'in']),...PN.outs.map(p=>[p,'out'])].filter(([p])=>d.pins&&d.pins[p]);
+  let h=`<div class="th">${IW_SYM(type,64,38)}<div><div class="tn">${esc(d.name)}</div><div class="tc">${esc(d.cat)} · ${c&&type==='proto'?'no cost':'≈ '+Number(gp).toLocaleString()+' gp'}${c?' · '+esc(refs()[c.id]||''):''}</div></div></div>`;
+  if(c){const v=pv(c);if(v)h+=`<div class="tset">${esc(v)}</div>`}
+  h+=`<div class="ts">${esc(d.short||d.desc)}</div>`;
+  {const TT={and:[['a','b','out'],[0,0,0],[0,1,0],[1,0,0],[1,1,1]],or:[['a','b','out'],[0,0,0],[0,1,1],[1,0,1],[1,1,1]],xor:[['a','b','out'],[0,0,0],[0,1,1],[1,0,1],[1,1,0]],
+      nand:[['a','b','in → out'],[0,0,'passes'],[0,1,'passes'],[1,0,'passes'],[1,1,'shut']],nor:[['a','b','in → out'],[0,0,'passes'],[0,1,'shut'],[1,0,'shut'],[1,1,'shut']],
+      not:[['ctrl','in → out'],[0,'passes'],[1,'shut']],enable:[['en','in → out'],[0,'shut'],[1,'passes']]}[type];
+    if(TT)h+=`<table class="tt"><tr>${TT[0].map(x=>`<th>${x}</th>`).join('')}</tr>${TT.slice(1).map(r=>`<tr>${r.map(x=>`<td>${x===1?'live':x===0?'–':x}</td>`).join('')}</tr>`).join('')}</table>`}
+  if(pins.length)h+=`<ul class="tpins">${pins.map(([p,side])=>`<li><b>${side==='in'?'→':'←'} ${esc(p)}</b>${esc(d.pins[p])}</li>`).join('')}</ul>`;
+  if(c){const run=tipRun(),st=run&&run.status&&run.status[c.id];
+    if(st&&st.warn)h+=`<div class="tst warn">⚠ ${esc(st.warn)}</div>`;
+    else if(st&&st.note)h+=`<div class="tst${st.state==='fail'?' fail':''}">${esc(st.note)}</div>`}
+  if(!c)h+=`<div class="tst" style="color:var(--dim)">Drag onto the board, or click it and then click the board.</div>`;
+  return h}
+function hideTip(){clearTimeout(TIP.timer);TIP.key=null;const t=$('#tip');if(t)t.style.display='none'}
+function placeTip(x,y){const t=$('#tip');const r=t.getBoundingClientRect();let L=x+16,T=y+18;if(L+r.width>innerWidth-8)L=Math.max(8,x-r.width-16);if(T+r.height>innerHeight-8)T=Math.max(8,innerHeight-r.height-8);t.style.left=L+'px';t.style.top=T+'px'}
+function tipTarget(el){if(!el||!el.closest)return null;const p=el.closest('.pitem');if(p)return {key:'p:'+p.dataset.type,type:p.dataset.type,c:null};
+  if(el.closest('[data-pin],[data-bubble],[data-press],[data-handle]'))return null;const g=el.closest('[data-comp]');if(g){const c=comp(g.dataset.comp);if(c)return {key:'c:'+c.id,type:c.type,c}}return null}
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;
+  if(drag||pdrag||e.buttons){hideTip();return}
+  const tg=tipTarget(e.target);if(!tg){if(TIP.key)hideTip();return}
+  if(tg.key===TIP.key){if($('#tip').style.display==='block')placeTip(e.clientX,e.clientY);return}
+  hideTip();TIP.key=tg.key;const x=e.clientX,y=e.clientY;
+  TIP.timer=setTimeout(()=>{if(TIP.key!==tg.key)return;const t=$('#tip');try{t.innerHTML=tipHTML(tg.type,tg.c&&comp(tg.c.id))}catch(err){return}t.style.display='block';placeTip(x,y)},350)},{passive:true});
+for(const ev of ['pointerdown','wheel','keydown','scroll'])document.addEventListener(ev,hideTip,{passive:true,capture:true});
+document.addEventListener('pointerleave',hideTip);
+function renderPalette(){
+  const p=$('#palette');let h='';
+  for(const cat of IW.CATS){
+    h+=`<div class="pcat"><i style="background:${IW.CAT_COLOR[cat]}"></i>${cat}</div>`;
+    for(const k in IW.COMP){const d=IW.COMP[k];if(d.cat!==cat||d.hidden)continue;
+      h+=`<div class="pitem${S.armed===k?' armed':''}" data-type="${k}"><b style="border-color:${IW.CAT_COLOR[cat]}">${IW_SYM(k,34,20)}<em>${d.tag}</em></b><span>${esc(d.name)}</span></div>`;}
+  }
+  p.innerHTML=h;
+}
+let pdrag=null;
+$('#palette').addEventListener('pointerdown',e=>{const it=e.target.closest('.pitem');if(!it)return;if(S.viewMode){flashHint('View mode: switch to Edit to add parts.');return}e.preventDefault();pdrag={type:it.dataset.type,x:e.clientX,y:e.clientY,moved:false};});
+window.addEventListener('pointermove',e=>{if(!pdrag)return;if(!pdrag.moved&&Math.hypot(e.clientX-pdrag.x,e.clientY-pdrag.y)>6){pdrag.moved=true;const g=$('#ghost');g.textContent=IW.COMP[pdrag.type].tag;g.style.display='block'}
+  if(pdrag.moved){const g=$('#ghost');g.style.left=(e.clientX+8)+'px';g.style.top=(e.clientY+8)+'px'}});
+window.addEventListener('pointerup',e=>{if(!pdrag)return;const d=pdrag;pdrag=null;$('#ghost').style.display='none';
+  if(d.moved){const r=$('#svg').getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){placeAt(d.type,toSvg(e))}}
+  else{S.armed=S.armed===d.type?null:d.type;S.pend=null;renderPalette();hint()}});
+
+function placeAt(type,pt){
+  if((type==='intake'||type==='proto')&&S.board.comps.some(c=>c.type==='intake'||c.type==='proto')){S.armed=null;renderPalette();flashHint('Only one crystal fits an implement. Power it from the wielder with a Manual Intake, or store more in a Mana Cell.');return}
+  commit();
+  const x=Math.max(0,Math.min(BW-CW,Math.round(pt.x/G-CW/2))),y=Math.max(0,Math.min(BH-CH,Math.round(pt.y/G-CH/2)));
+  const c={id:uid('c'),type,x,y,params:IW.defParams(type)};
+  S.board.comps.push(c);S.sel={t:'c',id:c.id};S.armed=null;renderPalette();changed();showTab('part');
+}
+
+// ---------------------------------------------------------------- svg helpers
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+function toSvg(e){const svg=$('#svg');const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(svg.getScreenCTM().inverse())}
+const comp=id=>S.board.comps.find(c=>c.id===id);
+const SS=1.5,SX=(CW*G-40*SS)/2,SY=(CH*G-24*SS)/2;
+// lead positions; a Cooling Junction spreads however many pins it has down the full height of the part
+function leadsOf(c){if(c.type==='module'&&c.ports){const f=n=>Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(c.ports.ins.length).map(y=>[2,y]),out:f(c.ports.outs.length).map(y=>[38,y])}}if(c.type==='cjunction'){const P=IW.pinsOf(c),f=n=>Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(P.ins.length).map(y=>[2,y]),out:f(P.outs.length).map(y=>[38,y])}}return IW_SYM.leads(c.type)}
+function leadXY(c,side,i){if(typeof c==='string')c={type:c,params:{}};if(c.type==='module'){const P=IW.pinsOf(c),n=(side==='in'?P.ins:P.outs).length;return{x:side==='in'?14:cw(c)*G-14,y:chipPinY(n,Math.max(0,i))}}const L=leadsOf(c)[side]||[];const q=L[i]||L[L.length-1]||[side==='in'?2:38,12];return{x:SX+q[0]*SS,y:SY+q[1]*SS}}
+function pinPos(c,port,side){const P=IW.pinsOf(c);const list=side==='in'?P.ins:P.outs;const i=list.indexOf(port);const l=leadXY(c,side,i);
+  return{x:c.x*G+(side==='in'?0:cw(c)*G),y:c.y*G+l.y}}
+const REFP={ward:'TP',smallact:'ACT',relay:'RL',clock:'CLK',fault:'FS',inner:'TP',actuator:'ACT',module:'MOD',modin:'MI',modout:'MO',proto:'XP',latch:'CC',frame:'TP',repair:'TP',line:'TP',cube:'TP',cjunction:'CJ',sigswitch:'SS',ccell:'CH',finger:'FR',enable:'Q',phial:'PH',concussion:'M',knuckle:'TP',ring:'TP',vent:'TP',gripframe:'EXO',organ:'DS',venting:'VS',ignition:'IG',cooler:'CL',slot:'CS',discharge:'M',barrel:'TP',blast:'TP',intake:'X',battery:'B',core:'BT',wielder:'P',grid:'G',cap:'C',splitter:'N',merger:'N',diode:'D',regulator:'Z',resistor:'R',fuse:'F',bleed:'E',switch:'S',and:'U',or:'U',not:'U',lock:'K',matrix:'M',attuner:'J',resus:'RU',touch:'T',object:'T',rider:'T',coil:'L',lens:'LN',contraband:'W',sieve:'W',idrune:'ID',encoder:'Q',router:'Q',scanner:'Q',receiver:'RX',sigmatch:'Q',sorter:'Q',focus:'TP',contact:'TP',shock:'TP',display:'DS',antenna:'AN',uplink:'AN',mast:'AN',mindlink:'LS',arrival:'TP'};
+// parts of the live circuit, including those inside flattened Module Chips, with readable references (e.g. "Left CH1")
+function LC(){return S.live&&S.live.board?S.live.board.comps:S.board.comps}
+function liveRefs(){const RF=refs();if(S.live&&S.live.board){const cnt={};for(const c of S.live.board.comps)if(!RF[c.id]&&String(c.id).includes('/')){const ch=S.board.comps.find(x=>x.id===String(c.id).split('/')[0]);const lab=(ch&&ch.params&&ch.params.label)||'Module';const p=REFP[c.type]||'U';const k=lab+'|'+p;cnt[k]=(cnt[k]||0)+1;RF[c.id]=lab+' '+p+cnt[k]}}return RF}
+function refs(){const n={},o={};for(const c of S.board.comps){const p=REFP[c.type]||'U';n[p]=(n[p]||0)+1;o[c.id]=p+n[p]}return o}
+function wirePath(a,b){
+  if(b.x>a.x+24){const m=Math.round(((a.x+b.x)/2)/G)*G;return`M${a.x} ${a.y}H${m}V${b.y}H${b.x}`}
+  const ym=Math.abs(a.y-b.y)<30?Math.max(a.y,b.y)+50:(a.y+b.y)/2;
+  return`M${a.x} ${a.y}H${a.x+14}V${ym}H${b.x-14}V${b.y}H${b.x}`;
+}
+// Trace routing. Hand-drawn traces keep their bend points; the rest are auto-routed around parts and away from other traces.
+function orthoPts(p1,pts,p2){const V=[[p1.x,p1.y]];let cur=[p1.x,p1.y];
+  for(const q of pts){if(cur[0]!==q[0]&&cur[1]!==q[1])V.push([q[0],cur[1]]);V.push([q[0],q[1]]);cur=q}
+  if(cur[1]!==p2.y&&cur[0]!==p2.x)V.push([cur[0],p2.y]);V.push([p2.x,p2.y]);
+  const o=[];for(const v of V){const l=o[o.length-1];if(!l||l[0]!==v[0]||l[1]!==v[1])o.push(v)}return o}
+const ptsPath=V=>'M'+V.map(q=>q[0]+' '+q[1]).join('L');
+function segsOf(V,src,dst){const r=[];for(let i=1;i<V.length;i++)r.push({x1:V[i-1][0],y1:V[i-1][1],x2:V[i][0],y2:V[i][1],src,dst});return r}
+function routeWire(a,b,skip,segs,src,dst){
+  const rects=S.board.comps.filter(c=>!skip.includes(c.id)).map(c=>[c.x*G-5,c.y*G-8,c.x*G+cw(c)*G+5,c.y*G+ch(c)*G+19]);
+  const cost=V=>{let hit=0,cross=0,over=0,len=0;
+    for(let i=1;i<V.length;i++){const[x1,y1]=V[i-1],[x2,y2]=V[i];const lx=Math.min(x1,x2),hx=Math.max(x1,x2),ly=Math.min(y1,y2),hy=Math.max(y1,y2);len+=hx-lx+hy-ly;
+      for(const r of rects)if(hx>r[0]&&lx<r[2]&&hy>r[1]&&ly<r[3])hit++;
+      const hor=y1===y2;
+      for(const g of segs){if(g.src===src||(g.dst===dst))continue;const gh=g.y1===g.y2;const gx1=Math.min(g.x1,g.x2),gx2=Math.max(g.x1,g.x2),gy1=Math.min(g.y1,g.y2),gy2=Math.max(g.y1,g.y2);
+        if(hor&&gh){if(Math.abs(y1-g.y1)<4&&Math.min(hx,gx2)-Math.max(lx,gx1)>4)over++}
+        else if(!hor&&!gh){if(Math.abs(x1-g.x1)<4&&Math.min(hy,gy2)-Math.max(ly,gy1)>4)over++}
+        else if(hor&&!gh){if(g.x1>lx+1&&g.x1<hx-1&&y1>gy1+1&&y1<gy2-1)cross++}
+        else{if(x1>gx1+1&&x1<gx2-1&&g.y1>ly+1&&g.y1<hy-1)cross++}}}
+    return hit*5000+over*900+cross*500+len+V.length*6};
+  let best=null;const tryV=V=>{const c=cost(V);if(!best||c<best.c)best={c,V}};
+  if(a.y===b.y&&b.x>a.x)tryV([[a.x,a.y],[b.x,b.y]]);
+  if(b.x>a.x+20)for(let x=Math.ceil((a.x+10)/G)*G-G/2;x<b.x-8;x+=G/2)tryV([[a.x,a.y],[x,a.y],[x,b.y],[b.x,b.y]]);
+  const xs=[a.x+G/2,a.x+G];const xe=[b.x-G/2,b.x-G];
+  for(const xa of xs)for(const xb of xe)for(let y=-G/2;y<=BH*G+G/2;y+=G/2)tryV([[a.x,a.y],[xa,a.y],[xa,y],[xb,y],[xb,b.y],[b.x,b.y]]);
+  return best?best.V:[[a.x,a.y],[b.x,b.y]];
+}
+let RC={key:null,map:{}};
+function routes(){
+  const key=JSON.stringify([S.board.comps.map(c=>[c.id,c.type,c.x,c.y]),S.board.wires.map(w=>[w.id,w.from,w.to,w.pts||0])]);
+  if(RC.key===key)return RC.map;
+  const map={},segs=[];
+  const ws=S.board.wires.filter(w=>comp(w.from[0])&&comp(w.to[0])).map(w=>{const a=comp(w.from[0]),b=comp(w.to[0]);return{w,a,b,p1:pinPos(a,w.from[1],'out'),p2:pinPos(b,w.to[1],'in'),src:w.from.join('|'),dst:w.to.join('|')}});
+  for(const I of ws.filter(I=>I.w.pts&&I.w.pts.length)){const V=orthoPts(I.p1,I.w.pts,I.p2);map[I.w.id]={V,custom:true};segs.push(...segsOf(V,I.src,I.dst))}
+  const autos=ws.filter(I=>!(I.w.pts&&I.w.pts.length)).sort((x,y)=>(Math.abs(x.p1.x-x.p2.x)+Math.abs(x.p1.y-x.p2.y))-(Math.abs(y.p1.x-y.p2.x)+Math.abs(y.p1.y-y.p2.y)));
+  for(const I of autos){const V=routeWire(I.p1,I.p2,[I.a.id,I.b.id],segs,I.src,I.dst);map[I.w.id]={V};segs.push(...segsOf(V,I.src,I.dst))}
+  RC={key,map};return map;
+}
+const snapH=v=>Math.round(v/(G/2))*(G/2);
+// a select option's label, shortened for the board ("Ember core (fire)" stays, "Arms (lifting, striking)" → "Arms")
+function optLabel(type,k,v){const q=(IW.COMP[type].params||{})[k];const o=q&&q.opts&&q.opts.find(o=>String(o[0])===String(v));if(!o)return String(v==null?'':v);const t=String(o[1]).split(' · ')[0];return /core|shard/i.test(t)?t:t.replace(/\s*\(.*\)$/,'')}
+function pv(c){const p=Object.assign(IW.defParams(c.type),c.params||{});
+  switch(c.type){
+    case'intake':return (p.rate!=null?p.rate:(p.regen||8)/8)+' mana/s';case'cap':return p.size+' SP';case'slot':return p.max+' × '+p.size+' SP'+(p.release==='exact'?' · uses '+p.count:p.release==='upto'?' · up to '+p.count:'')+(p.decay&&p.decay!=='none'?' · '+(p.decay==='60'?'1 min':'10 min'):'');case'battery':return p.cap+' SP · '+p.flow+'/s out';case'core':return p.grade+' SP · '+p.pulse+'/use';
+    case'wielder':return 'from the wielder';case'organ':case'venting':case'ignition':return `${IW.QNAME[p.quality]} ×${IW.QMULT[p.quality]} · ${IW.ATTUNE[c.type]}`;case'ccell':return p.size+' SP'+(p.decay&&p.decay!=='none'?' · '+(p.decay==='60'?'1 min':'10 min'):'');case'finger':return '"'+(p.label||'')+'"';case'cooler':return `removes up to ${IW.fmt(+p.size)} heat/s`;case'matrix':return IW.SPELLS[p.spell].name;
+    case'attuner':return optLabel(c.type,'el',p.el);case'phial':return (IW.STAT_NAME[p.stat]||'')+' '+p.score;case'gripframe':return 'physical phials';case'cjunction':return IW.pinsOf(c).ins.length+' in · '+IW.pinsOf(c).outs.length+' out';case'proto':return p.rate+' mana/s (test)';case'latch':{const st=S.an&&S.an.passive&&S.an.passive.status[c.id];const nm=st&&st.spell?shortSp(IW.SPELLS[st.spell].name)+(st.instances>1?' ×'+st.instances:''):'';return nm?nm+' · '+(p.mode==='manual'?p.upkeep:IW.fmt(st.up))+'/s':p.mode==='manual'?p.upkeep+' mana/s (manual)':'no spell set'}case'smallact':return optLabel(c.type,'part',p.part);case'ward':return optLabel(c.type,'section',p.section);case'clock':return 'every '+IW.dur(+p.interval)+(p.draw!=='auto'?' · '+p.draw+' SP':'');case'inner':return (p.target==='pilot'?'→ pilot':'→ itself')+(+p.repairs?' · '+p.repairs+' HP':'');case'actuator':return optLabel(c.type,'limb',p.limb);case'module':{const mb=library().find(x=>x.key===p.board||x.name===p.board);return mb?((p.label?p.label+' · ':'')+mb.name.replace(/^[^:]{1,40}: /,'')):'(choose a board)'}case'modin':return p.pin==='link'?'link pin':p.pin==='port'?`port "${p.name}" · ${p.kind==='signal'?'signal':'power'}`:'power';case'modout':return p.name?`port "${p.name}"`:'out pin';case'barrel':return p.range+'/'+({30:90,60:120,120:240}[p.range]||p.range*2)+' ft';case'blast':return p.size+' ft cone';case'ring':return p.radius+' ft radius';case'line':return p.length+' ft line';case'cube':return p.size+' ft cube';case'switch':return '"'+p.label+'"'+(p.limit&&p.limit!=='all'?' · '+p.limit+' SP':'');case'sigswitch':return '"'+p.label+'"';case'regulator':return'max '+(p.max?IW.ORD[p.max]:'base');case'resistor':return'−'+p.drop+' SP';case'coil':return 'keeps it '+IW.dur(+p.extend);
+    case'fuse':return'≤'+p.rating+' SP';case'splitter':return p.ratio+'/'+(100-p.ratio);case'object':return['letter','parcel','crate'][p.size];
+    case'lens':return'+'+p.tier;case'idrune':return p.name;case'mast':return p.reach+(p.link==='yes'?' · linked':'');
+    case'grid':return'city line';
+  }
+  const d=IW.COMP[c.type];return d.draw?'draws '+d.draw+' SP':d.adj?(d.adj>0?'+':'')+d.adj+' SP cost':'';}
+
+// ---------------------------------------------------------------- board render
+let rubber=null;
+function liveWires(L0,live,wlab){const flashC=new Set();
+  for(const w of S.board.wires){const f=L0.flow[w.id]||0;if(f>1e-4){live.add(w.id);wlab[w.id]=IW.fmt(f)+'/s'}}
+  const now=Date.now();S.seenFires=S.seenFires||{};S.flash=S.flash||{};
+  for(const c of S.board.comps){if(c.type==='clock'){const n=(L0.fires&&L0.fires[c.id])||0;if(n>(S.seenFires[c.id]||0)){S.seenFires[c.id]=n;S.flash[c.id]=now+500}}}
+  const lit=(id,stop)=>{const d=downstream(id,stop);d.wires.forEach(x=>live.add(x));d.comps.forEach(x=>flashC.add(x))};
+  for(const [id,until] of Object.entries(S.flash))if(until>now&&comp(id))lit(id);else if(until<=now)delete S.flash[id];
+  for(const c of S.board.comps)if(c.type==='latch'&&L0.held[c.id])lit(c.id,true);
+  return flashC}
+function compLive(c,L0,flashC){const bars=[];let lv='',v=pv(c);
+  if(flashC.has(c.id))lv=' charged';
+  if(!lv){if((c.type==='latch'||c.type==='relay')&&L0.held[c.id])lv=' on';else if((c.type==='module'||c.type==='clock')&&L0.starved[c.id]&&(L0.inRate[c.id]||0)>1e-4)lv=' hot';else if(L0.cracked[c.id])lv=' cracked';else if((L0.hotRate[c.id]||0)>IW.DISSIPATE+1e-3&&(L0.heat[c.id]||0)>0.5)lv=' hot';else if((L0.inRate[c.id]||0)>1e-4||(L0.store[c.id]||0)>0)lv=' charged'}
+  const bar=(y,h,frac,fill)=>{bars.push({x:20,y,width:60,height:h,rx:h/2,fill:h>3?'#062a1f':'#3a1512',stroke:h>3?'#2f6b55':null});if(frac>0)bars.push({x:20,y,width:60*Math.min(1,frac),height:h,rx:h/2,fill})};
+  const capM=L0.capacity(c);
+  if(c.type==='ccell'&&(L0.store[c.id]||0)<capM-1e-6)lv+=' cempty';
+  if(L0.cracked[c.id])v='CRACKED';
+  else if(capM){const stv=L0.store[c.id]||0;v=c.type==='ccell'?(stv>=capM-1e-6?'charged':'empty'):c.type==='slot'?(()=>{const pp=IW.cleanParams('slot',c.params);return `${Math.floor(stv/(pp.size*IW.MANA_PER_SP)+1e-9)} / ${pp.max} charges`})():`${Math.round(stv)} / ${capM} mana`;bar(CH*G+18,4,stv/capM,c.type==='core'?'#d9a441':'#5fe6ff')}
+  else if(c.type==='bleed'&&(L0.vent[c.id]||0)>1e-4)v=`venting ${IW.fmt(L0.vent[c.id])}/s`;
+  else if(c.type==='relay')v=L0.held[c.id]?'CLOSED · running':'open (press Ignition)';
+  else if((c.type==='module'||c.type==='clock')&&L0.rate&&L0.rate[c.id]!=null){const need=L0.rate[c.id],got=L0.inRate[c.id]||0;
+    const f2=x=>x<0.1?x.toFixed(3):IW.fmt(x);
+    if(got<1e-4)v='off · no power';else if(L0.starved[c.id])v=`STARVED · ${f2(got)} of ${f2(need)}/s`;
+    else if(c.type==='module')v=`running · ${IW.fmt(need)}/s`;
+    else{const iv=+(c.params||{}).interval||6,ph=(L0.phase&&L0.phase[c.id])||0,n=(L0.fires&&L0.fires[c.id])||0;v=`next ${iv-ph<1?'<1 s':IW.dur(Math.ceil(iv-ph))} · cast ×${n}`}
+    if(c.type==='module'){const fr=got<1e-4?0:L0.starved[c.id]?Math.min(1,got/need):1;bar(ch(c)*G+18,4,fr,fr>=1?'#5fe6a0':'#ff6257')}}
+  else if(c.type==='latch'){const sp=L0.spellOf&&L0.spellOf[c.id]?shortSp(IW.SPELLS[L0.spellOf[c.id]].name):'';const up=L0.up&&L0.up[c.id]!=null?L0.up[c.id]:+(c.params||{}).upkeep||0;
+    v=L0.held[c.id]?(sp?`${sp} · ${IW.fmt(up)}/s`:`HELD · ${IW.fmt(up)}/s`):L0.dropped[c.id]!=null?`Dropped${sp?' '+sp:''}: not enough supply`:(L0.autoHold&&L0.autoHold[c.id]?`waiting for ${IW.fmt(up)}/s`:'released')}
+  else if(c.type==='switch'&&(L0.inRate[c.id]||0)>1e-4)v='holding: mana backs up';
+  const h=L0.heat[c.id]||0;if(h>0.5)bar(-3,3,h/IW.CRACK_AT,'#ff6257');
+  return{lv,v:v||'',bad:!!L0.cracked[c.id],bars}}
+function drawBars(g,bars){for(const b of bars){const r=el('rect',Object.assign({class:'lbar'},b),g);if(!b.stroke)r.removeAttribute('stroke');else r.setAttribute('stroke-width',.6)}}
+// cheap live update: patch classes, labels and bars in place instead of rebuilding the board
+function liveRefresh(){const L0=S.live;const LF=S.liveFire&&S.liveFire.until>Date.now();
+  if(!L0||LF||S.debug||S.view!=null||!S.dom||S.dom.board!==S.board||S.dom.zoom!==S.zoom||Object.keys(S.dom.g).length!==S.board.comps.length||Object.keys(S.dom.wire).length!==S.board.wires.length||S.board.comps.some(c=>!S.dom.g[c.id])){renderBoard();return}
+  const live=new Set(),wlab={};const flashC=liveWires(L0,live,wlab);
+  for(const [id,els] of Object.entries(S.dom.wire)){const on=live.has(id);if(els.on!==on){els.on=on;els.path.classList.toggle('live',on);els.glow.classList.toggle('live',on)}
+    const t=wlab[id]!=null?wlab[id]:'';if(els.labTxt!==t){els.labTxt=t;els.lab.textContent=t}}
+  for(const c of S.board.comps){const g=S.dom.g[c.id];if(!g)continue;const r=compLive(c,L0,flashC);
+    const isSel=(S.sel&&S.sel.t==='c'&&S.sel.id===c.id)||S.group.includes(c.id);const cls='comp'+(isSel?' sel':'')+r.lv;
+    if(g.getAttribute('class')!==cls)g.setAttribute('class',cls);
+    const pt=S.dom.pv[c.id];const vt=r.v.length>24?r.v.slice(0,23)+'…':r.v;if(pt&&pt.textContent!==vt)pt.textContent=vt;if(pt)pt.classList.toggle('bad',r.bad);
+    const key=JSON.stringify(r.bars);if(S.dom.barKey[c.id]!==key){S.dom.barKey[c.id]=key;g.querySelectorAll('.lbar').forEach(x=>x.remove());drawBars(g,r.bars)}}
+  $('#svg').classList.toggle('firing',!!S.firing)}
+let SIGW=new Set();
+function renderBoard(){try{SIGW=new Set(IW.signalWires(S.board,library()))}catch(e){SIGW=new Set()}
+  const svg=$('#svg');svg.innerHTML='';
+  const W=BW*G,H=BH*G;svg.setAttribute('viewBox',`-20 -20 ${W+40} ${H+40}`);svg.setAttribute('width',(W+40)*S.zoom);svg.setAttribute('height',(H+40)*S.zoom);
+  const defs=el('defs',{},svg);
+  defs.innerHTML=`<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <pattern id="dots" width="${G}" height="${G}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1" fill="#2f6b55"/></pattern>`;
+  el('rect',{x:-14,y:-14,width:W+28,height:H+28,rx:18,fill:'#0b3326',stroke:'#1c5a44','stroke-width':2},svg);
+  el('rect',{x:-6,y:-6,width:W+12,height:H+12,rx:12,fill:'url(#dots)'},svg);
+  for(const [hx,hy] of [[0,0],[W,0],[0,H],[W,H]]){el('circle',{cx:hx,cy:hy,r:7,fill:'#0a0c0f',stroke:'#c9a24e','stroke-width':3},svg)}
+  const t=el('text',{x:16,y:H-8,class:'silk'},svg);t.textContent=(S.board.name||'IMPLEMENT').toUpperCase()+'  ·  REV '+(S.undo.length+1);
+  const LF=S.liveFire&&S.liveFire.until>Date.now()?S.liveFire:null;
+  const run=LF?LF.run:S.view!=null&&S.an&&S.an.fns[S.view]?S.an.fns[S.view].run:null;
+  let live=new Set(run?run.live:[]);const L0=S.live&&!LF&&!S.debug?S.live:null;let dbgId=null,seen=null;const wlab={};
+  if(S.debug&&run){const L=run.log.slice(0,S.debug.step+1);live=new Set();seen=new Set(L.map(e=>e.id));dbgId=L.length?L[L.length-1].id:null;
+    for(const e of L)for(const o of e.outs)for(const w of o.wires)if(w.sig){const wid=String(w.id).split('~')[0];live.add(wid);wlab[wid]=w.sig.kind==='data'?'data':(w.sig.kind==='logic'?'signal':IW.fmt(w.sig.mana))}}
+  // wires
+  const wg=el('g',{},svg);
+  const RT=routes();
+  const flashC=L0?liveWires(L0,live,wlab):new Set();
+  const dom={board:S.board,zoom:S.zoom,g:{},pv:{},wire:{},barKey:{}};
+  for(const w of S.board.wires){const a=comp(w.from[0]),b=comp(w.to[0]);if(!a||!b||!RT[w.id])continue;
+    const V=RT[w.id].V,p1={x:V[0][0],y:V[0][1]};const d=ptsPath(V);
+    const isData=a.type==='idrune',isCool=IW.isCoolPin(a,w.from[1]),isSig=SIGW.has(w.id),att=S.an&&S.an.wireAtt?S.an.wireAtt[w.id]:null;
+    const on=live.has(w.id);
+    const glow=el('path',{d,class:'wireglow'+(on?' live':'')+(att?' att-'+att:'')},wg);
+    const path=el('path',{d,class:'wire'+(isData?' data':'')+(isCool?' coolw':'')+(isSig?' sigw':'')+(att?' att-'+att:'')+(on?' live':'')+(S.sel&&S.sel.t==='w'&&S.sel.id===w.id?' sel':'')},wg);
+    el('path',{d,class:'wirehit','data-wire':w.id},wg);
+    const lb=el('text',{class:'wlab',x:p1.x+8,y:p1.y-5},wg);lb.textContent=wlab[w.id]!=null?wlab[w.id]:'';
+    dom.wire[w.id]={path,glow,lab:lb,on,labTxt:lb.textContent}}
+  if(S.sel&&S.sel.t==='w'&&RT[S.sel.id]){const V=RT[S.sel.id].V,w=S.board.wires.find(x=>x.id===S.sel.id);const H=w&&w.pts&&w.pts.length?w.pts:V.slice(1,-1);
+    H.forEach((q,i)=>{el('circle',{cx:q[0],cy:q[1],r:6,class:'handle','data-handle':`${S.sel.id}|${i}`},svg)})}
+  // comps
+  const RF=refs();
+  for(const c of S.board.comps){const d=IW.COMP[c.type];if(!d)continue;
+    let st=run&&run.status[c.id]?run.status[c.id].state:'';if(seen&&!seen.has(c.id))st='';
+    const LS=L0?compLive(c,L0,flashC):null;const lv=LS?LS.lv:'';
+    const isSel=(S.sel&&S.sel.t==='c'&&S.sel.id===c.id)||S.group.includes(c.id);
+    const g=el('g',{class:'comp'+(isSel?' sel':'')+(st?' '+st:'')+(dbgId===c.id?' dbg':'')+lv,transform:`translate(${c.x*G},${c.y*G})`,'data-comp':c.id},svg);dom.g[c.id]=g;
+    const W=cw(c)*G,H=ch(c)*G;
+    el('rect',{class:'hit',x:-4,y:-6,width:W+8,height:H+20},g);
+    if(isSel)el('rect',{class:'selbox',x:-6,y:-8,width:W+12,height:H+24,rx:6},g);
+    const sk=el('g',{class:'silkg'},g);
+    const PN=IW.pinsOf(c);
+    PN.ins.forEach((port,i)=>{const l=leadXY(c,'in',i);el('path',{d:`M0 ${l.y}H${l.x}`,class:'lead'},sk)});
+    PN.outs.forEach((port,i)=>{const l=leadXY(c,'out',i);el('path',{d:`M${l.x} ${l.y}H${W}`,class:'lead'},sk)});
+    if(c.type==='module'){ // chip package: a body with a notch, port names inside next to their pins, and the chip's name in the middle
+      const body=el('g',{class:'sym'},sk);el('rect',{x:14,y:6,width:W-28,height:H-12,rx:4,fill:'none',stroke:'currentColor','stroke-width':1.6},body);el('path',{d:`M${W/2-7} 6a7 7 0 0 0 14 0`,fill:'none',stroke:'currentColor','stroke-width':1.4},body);
+      PN.ins.forEach((port,i)=>{const t=el('text',{class:'plab chipl',x:19,y:leadXY(c,'in',i).y+3},body);t.textContent=port});
+      PN.outs.forEach((port,i)=>{const t=el('text',{class:'plab chipl',x:W-19,y:leadXY(c,'out',i).y+3,'text-anchor':'end'},body);t.textContent=port});
+      const mb=library().find(b=>b.key===(c.params||{}).board||b.name===(c.params||{}).board);const tl=el('text',{class:'chipt',x:W/2,y:H/2+4,'text-anchor':'middle'},body);tl.textContent=(c.params&&c.params.label)||(mb?mb.name.replace(/^[^:]{1,40}: /,''):'Module');
+    } else {const sy=el('g',{transform:`translate(${SX},${SY})`,class:'sym'},sk);sy.innerHTML=IW_SYM(c.type,40*SS,24*SS);}
+    const rf=el('text',{class:'ref',x:W/2,y:c.type==='module'?-1:SY-2,'text-anchor':'middle'},g);rf.textContent=RF[c.id]||'';
+    if(c.type==='switch'||c.type==='sigswitch'){const pb=el('g',{class:'press','data-press':c.id},g);const tt=el('title',{},pb);tt.textContent='Press this trigger';el('circle',{cx:W-9,cy:5,r:9},pb);const tx=el('text',{x:CW*G-9,y:8.5,'text-anchor':'middle'},pb);tx.textContent='▶'}
+    const nm=el('text',{class:'nm',x:W/2,y:H+3,'text-anchor':'middle'},g);nm.textContent=d.name.length>18?d.name.slice(0,17)+'…':d.name;
+    let v=LS?LS.v:pv(c);
+    if(LS){drawBars(g,LS.bars);dom.barKey[c.id]=JSON.stringify(LS.bars)}
+    {const pt=el('text',{class:'pv'+(LS&&LS.bad?' bad':''),x:W/2,y:H+14,'text-anchor':'middle'},g);pt.textContent=v?(v.length>24?v.slice(0,23)+'…':v):'';dom.pv[c.id]=pt}
+    if(c.type==='wielder'){const sp=IW.cleanParams('wielder',c.params).spend,cx=W/2,w=64;const bg=el('g',{class:'bubble','data-bubble':c.id},g);
+      el('path',{class:'bub',d:`M${cx-w/2+4} -28 h${w-8} q4 0 4 4 v11 q0 4 -4 4 h-${w/2-10} l-6 6 l-6 -6 h-${w/2-10} q-4 0 -4 -4 v-11 q0 -4 4 -4 z`},bg);
+      const tx=el('text',{class:'bubt',x:cx,y:-14.5,'text-anchor':'middle'},bg);tx.textContent=`${IW.fmt(sp)} SP ✎`;
+      const tt=el('title',{},bg);tt.textContent='Spell points the wielder puts in each use (click to change)'}
+    if(st==='fail'){el('circle',{cx:W-8,cy:SY+2,r:4.5,fill:'var(--bad)'},g)}
+    for(const side of ['in','out']){const list=side==='in'?PN.ins:PN.outs;list.forEach((port,i)=>{
+      const py=leadXY(c,side,i).y,px=side==='in'?0:W;
+      const pg=el('g',{class:'pin pin-'+side+(S.pend&&S.pend.cid===c.id&&S.pend.port===port&&S.pend.side===side?' pend':''),'data-pin':`${c.id}|${port}|${side}`},g);
+      el('circle',{cx:px,cy:py,r:13},pg);el('rect',{x:px-4.5,y:py-4.5,width:9,height:9,rx:2},pg);
+      if(c.type!=='cjunction'&&c.type!=='module'&&(list.length>1||port!=='in'&&port!=='out')){const lb=el('text',{class:'plab',x:side==='in'?px+6:px-6,y:py-5,'text-anchor':side==='in'?'start':'end'});lb.textContent=port==='overflow'?'ovf':port;g.appendChild(lb)}
+    })}
+  }
+  S.dom=dom;
+  rubber=el('path',{class:'wire',d:'',style:'stroke:var(--mana);opacity:.8;pointer-events:none'},svg);
+  if(S.pendPts&&S.pendPts.length)S.pendPts.forEach(q=>el('circle',{cx:q[0],cy:q[1],r:3.5,fill:'var(--mana)','pointer-events':'none'},svg));
+  svg.classList.toggle('firing',!!S.firing);
+  svg.classList.toggle('wf-out',!!(S.pend&&S.pend.side==='out'));svg.classList.toggle('wf-in',!!(S.pend&&S.pend.side==='in'));S.mag=null;
+  $('#vclr').style.display=S.view!=null?'':'none';
+}
+
+// ---------------------------------------------------------------- board interaction
+let drag=null;
+const svgEl=()=>$('#svg');
+function compatible(a,b){if(!(a&&b&&a.side!==b.side&&a.cid!==b.cid))return false;const o=a.side==='out'?a:b,i=a.side==='out'?b:a;return IW.isCoolPin(comp(o.cid),o.port)===IW.isCoolPin(comp(i.cid),i.port)}
+function connect(a,b){const from=a.side==='out'?a:b,to=a.side==='out'?b:a;
+  if(S.board.wires.some(w=>w.from[0]===from.cid&&w.from[1]===from.port&&w.to[0]===to.cid&&w.to[1]===to.port))return;
+  const tc=comp(to.cid);if(IW.singlePin(tc)&&S.board.wires.some(w=>w.to[0]===to.cid&&w.to[1]===to.port)){flashHint(`That ${to.port} pin already has a wire. Each input pin takes one wire: join the lines with a Merge first.`);S.pend=null;S.pendPts=[];S.mag=null;renderBoard();return}
+  let pts=(S.pendPts||[]).slice();if(a.side==='in'&&pts.length)pts.reverse();
+  commit();const w={id:uid('w'),from:[from.cid,from.port],to:[to.cid,to.port]};if(pts.length)w.pts=pts;S.board.wires.push(w);S.pend=null;S.pendPts=[];S.mag=null;changed()}
+function toCustom(w){if(w.pts&&w.pts.length)return;const R=routes()[w.id];w.pts=R?R.V.slice(1,-1).map(q=>q.slice()):[]}
+function parsePin(t){if(!t)return null;const [cid,port,side]=t.dataset.pin.split('|');return{cid,port,side}}
+// ---- selection helpers
+function downstream(id,stopClock){const wires=new Set(),comps=new Set(),q=[id],seen=new Set([id]);
+  while(q.length){const u=q.shift();for(const w of S.board.wires){if(w.from[0]!==u)continue;if(u===id&&comp(id)&&comp(id).type==='latch'&&w.from[1]!=='out')continue;wires.add(w.id);const v=w.to[0];
+    if(seen.has(v))continue;seen.add(v);comps.add(v);const d=comp(v)&&IW.COMP[comp(v).type];if(d&&!d.emitter&&comp(v).type!=='latch'&&!(stopClock&&comp(v).type==='clock'))q.push(v)}}return{wires,comps}}
+function selIds(){return S.group.length?S.group.filter(id=>comp(id)):(S.sel&&S.sel.t==='c'&&comp(S.sel.id)?[S.sel.id]:[])}
+function setGroup(ids){ids=[...new Set(ids)].filter(id=>comp(id));if(ids.length>1){S.group=ids;S.sel=null}else{S.group=[];S.sel=ids.length?{t:'c',id:ids[0]}:null}}
+// ---- wire magnet: finds the pin a wire would attach to near the pointer
+function pinsOf(c){const P=IW.pinsOf(c),r=[];for(const side of['in','out'])(side==='in'?P.ins:P.outs).forEach(port=>{const p=pinPos(c,port,side);r.push({cid:c.id,port,side,x:p.x,y:p.y})});return r}
+function wired(a,b){const from=a.side==='out'?a:b,to=a.side==='out'?b:a;return S.board.wires.some(w=>w.from[0]===from.cid&&w.from[1]===from.port&&w.to[0]===to.cid&&w.to[1]===to.port)}
+function magnet(from,pt,tgtEl){
+  const pe=tgtEl&&tgtEl.closest&&tgtEl.closest('[data-pin]');if(pe){const q=parsePin(pe);if(compatible(from,q))return q}
+  const ce=tgtEl&&tgtEl.closest&&tgtEl.closest('[data-comp]'),over=ce?ce.dataset.comp:null;
+  const R=Math.max(28,32/S.zoom);let best=null,bd=1e9;
+  for(const c of S.board.comps){if(c.id===from.cid)continue;
+    const inside=c.id===over||(pt.x>=c.x*G-6&&pt.x<=c.x*G+cw(c)*G+6&&pt.y>=c.y*G-8&&pt.y<=c.y*G+ch(c)*G+20);
+    for(const p of pinsOf(c)){if(!compatible(from,p))continue;let dd=Math.hypot(p.x-pt.x,p.y-pt.y);
+      if(inside)dd=Math.abs(p.y-pt.y)*0.25+(wired(from,p)?50:0);else if(dd>R)continue;
+      if(dd<bd){bd=dd;best=p}}}
+  return best&&!wired(from,best)?{cid:best.cid,port:best.port,side:best.side}:null}
+function setMagnet(q){const svg=svgEl();svg.querySelectorAll('.pin.magnet').forEach(x=>x.classList.remove('magnet'));S.mag=q;
+  if(q){const pe=svg.querySelector(`[data-pin="${q.cid}|${q.port}|${q.side}"]`);if(pe)pe.classList.add('magnet')}}
+function magPos(q){const c=q&&comp(q.cid);return c?pinPos(c,q.port,q.side):null}
+function wireMode(side){const svg=svgEl();svg.classList.toggle('wf-out',side==='out');svg.classList.toggle('wf-in',side==='in')}
+function flashHint(t){const h=$('#hint');h.textContent=t;h.className='on';clearTimeout(S.hintT);S.hintT=setTimeout(hint,2600)}
+
+document.addEventListener('contextmenu',e=>{if(svgEl().contains(e.target))e.preventDefault()});
+document.addEventListener('keydown',e=>{if(e.code==='Space'){const tag=(e.target.tagName||'').toLowerCase();if(tag==='input'||tag==='textarea'||tag==='select'||tag==='button')return;S.space=true;if(e.target===document.body)e.preventDefault()}});
+document.addEventListener('keyup',e=>{if(e.code==='Space')S.space=false});
+function openBubble(id){const c=comp(id);const bg=svgEl().querySelector(`[data-bubble="${id}"]`);if(!c||!bg)return;closeBubble(true);
+  const r=bg.getBoundingClientRect();const inp=document.createElement('input');inp.id='bubin';inp.type='number';inp.inputMode='decimal';inp.min='0.5';inp.max='13';inp.step='0.5';
+  inp.value=IW.cleanParams('wielder',c.params).spend;const w=Math.max(84,r.width+20);inp.style.left=(r.left+r.width/2-w/2)+'px';inp.style.top=(r.top-4)+'px';inp.style.width=w+'px';
+  inp.setAttribute('aria-label','Spell points put in per use');document.body.appendChild(inp);inp.focus();inp.select();S.bub={id,inp};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();closeBubble(true)}else if(e.key==='Escape'){e.preventDefault();closeBubble(false)}});
+  inp.addEventListener('blur',()=>closeBubble(true))}
+function closeBubble(apply){const b=S.bub;if(!b)return;S.bub=null;const c=comp(b.id);
+  if(apply&&c){const v=IW.cleanParams('wielder',Object.assign({},c.params,{spend:b.inp.value})).spend;if(v!==IW.cleanParams('wielder',c.params).spend){commit();c.params=Object.assign({},c.params,{spend:v});changed()}}
+  b.inp.remove()}
+window.addEventListener('scroll',()=>closeBubble(true),true);
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'&&e.target===$('#stage')){e.preventDefault();const st=$('#stage');drag={kind:'pan',x:e.clientX,y:e.clientY,sl:st.scrollLeft,stp:st.scrollTop,moved:false,tap:null,blank:true};return}
+  const svg=svgEl();if(!svg.contains(e.target))return;
+  {const bE=e.target.closest('[data-bubble]');if(bE&&!S.viewMode){e.preventDefault();e.stopPropagation();openBubble(bE.dataset.bubble);return}}
+  {const ae=document.activeElement;if(ae&&ae!==document.body&&/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(ae.tagName))ae.blur()}
+  const panBtn=e.button===1||e.button===2||(e.button===0&&e.pointerType==='mouse'&&S.space);
+  if(panBtn){e.preventDefault();const st=$('#stage');drag={kind:'pan',x:e.clientX,y:e.clientY,sl:st.scrollLeft,stp:st.scrollTop,moved:true};svg.setPointerCapture(e.pointerId);svg.classList.add('panning');return}
+  const prE=e.target.closest('[data-press]');if(prE&&svg.contains(prE)){e.preventDefault();pressTrigger(prE.dataset.press);return}
+  if(S.viewMode&&e.button===0){e.preventDefault();const st=$('#stage'),cE0=e.target.closest('[data-comp]'),wE0=e.target.closest('[data-wire]');
+    drag={kind:'pan',x:e.clientX,y:e.clientY,sl:st.scrollLeft,stp:st.scrollTop,moved:false,tap:null,view:{cid:cE0?cE0.dataset.comp:null,wid:wE0?wE0.dataset.wire:null}};svg.setPointerCapture(e.pointerId);return}
+  const pinE=e.target.closest('[data-pin]'),cE=e.target.closest('[data-comp]'),wE=e.target.closest('[data-wire]'),hE=e.target.closest('[data-handle]');
+  const pt=toSvg(e);
+  if(hE){e.preventDefault();const [wid,i]=hE.dataset.handle.split('|');const w=S.board.wires.find(x=>x.id===wid);if(!w)return;
+    if(dblTap('h'+wid+'|'+i)){removeBend(w,+i);return}
+    const snap=JSON.stringify(S.board);toCustom(w);drag={kind:'handle',w,i:+i,snap,moved:false};svg.setPointerCapture(e.pointerId);return}
+  // finishing a click-started wire: any pin or part body near the pointer attaches
+  if(S.pend&&(pinE||cE)){const q=magnet(S.pend,pt,e.target);
+    if(q){e.preventDefault();connect(S.pend,q);return}
+    if(pinE){const p=parsePin(pinE);if(p.cid===S.pend.cid&&p.port===S.pend.port&&p.side===S.pend.side){e.preventDefault();S.pend=null;S.pendPts=[];renderBoard();hint();return}}}
+  if(pinE){e.preventDefault();const p=parsePin(pinE);
+    drag={kind:'wire',from:p,x:e.clientX,y:e.clientY,moved:false};wireMode(p.side);svg.setPointerCapture(e.pointerId);return}
+  if(cE){e.preventDefault();const c=comp(cE.dataset.comp);
+    if(e.shiftKey||e.ctrlKey||e.metaKey){const ids=selIds(),k=ids.indexOf(c.id);if(k>=0)ids.splice(k,1);else ids.push(c.id);setGroup(ids);renderBoard();renderSide();showTab('part');return}
+    if(!S.group.includes(c.id)){S.group=[];S.sel={t:'c',id:c.id}}
+    const ids=selIds();
+    drag={kind:'move',ids,sx:pt.x,sy:pt.y,dx:0,dy:0,orig:ids.map(id=>{const k=comp(id);return[k.x,k.y,id]}),snap:JSON.stringify(S.board),moved:false,
+      wp:S.board.wires.filter(w=>w.pts&&w.pts.length&&ids.includes(w.from[0])&&ids.includes(w.to[0])).map(w=>({w,o:w.pts.map(q=>q.slice())}))};
+    svg.setPointerCapture(e.pointerId);renderBoard();renderSide();showTab('part');return}
+  if(wE){const w=S.board.wires.find(x=>x.id===wE.dataset.wire);if(w&&dblTap('w'+w.id)){addBend(w,pt);renderSide();return}S.group=[];S.sel={t:'w',id:wE.dataset.wire};renderBoard();renderSide();showTab('part');return}
+  if(S.armed||S.pend){emptyClick(pt,e);return}
+  if(e.pointerType!=='mouse'){e.preventDefault();const st=$('#stage');drag={kind:'pan',x:e.clientX,y:e.clientY,sl:st.scrollLeft,stp:st.scrollTop,moved:false,tap:pt};svg.setPointerCapture(e.pointerId);return}
+  if(e.pointerType==='mouse'&&e.button===0){e.preventDefault();drag={kind:'box',x:e.clientX,y:e.clientY,x0:pt.x,y0:pt.y,add:e.shiftKey||e.ctrlKey||e.metaKey,base:selIds(),hits:[],moved:false,pt};svg.setPointerCapture(e.pointerId);return}
+  emptyClick(pt,e);
+});
+function emptyClick(pt,e){
+  if(S.armed){e.preventDefault();placeAt(S.armed,pt);return}
+  if(S.pend){e.preventDefault();const q=[snapH(pt.x),snapH(pt.y)],l=(S.pendPts||[]).slice(-1)[0];if(!l||l[0]!==q[0]||l[1]!==q[1])S.pendPts=(S.pendPts||[]).concat([q]);renderBoard();drawRubber(pt);hint();return}
+  if(S.sel||S.group.length){S.sel=null;S.group=[];renderBoard();renderSide()}
+}
+function drawRubber(pt,end){if(!S.pend||!rubber)return;const c=comp(S.pend.cid);if(!c)return;const a=pinPos(c,S.pend.port,S.pend.side);
+  const e2=end||{x:snapH(pt.x),y:snapH(pt.y)};
+  const P=[[a.x,a.y],...(S.pendPts||[]),[e2.x,e2.y]];const V=[P[0]];for(let i=1;i<P.length;i++){const l=V[V.length-1];if(l[0]!==P[i][0]&&l[1]!==P[i][1])V.push([P[i][0],l[1]]);V.push(P[i])}rubber.setAttribute('d',ptsPath(V))}
+document.addEventListener('pointermove',e=>{
+  if(!drag){if(S.pend&&svgEl().contains(e.target)){const pt=toSvg(e);const q=magnet(S.pend,pt,e.target);
+      if(!S.mag!==!q||(q&&S.mag&&(q.cid!==S.mag.cid||q.port!==S.mag.port)))setMagnet(q);drawRubber(pt,magPos(q))}return}
+  const pt=toSvg(e);
+  if(drag.kind==='pan'){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)>4){drag.moved=true;svgEl().classList.add('panning')}
+    if(drag.moved){const st=$('#stage');st.scrollLeft=drag.sl-dx;st.scrollTop=drag.stp-dy}return}
+  if(drag.kind==='box'){if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4){drag.moved=true;svgEl().classList.add('boxing');drag.rect=el('rect',{class:'boxsel'},svgEl())}
+    if(!drag.moved)return;const x1=Math.min(drag.x0,pt.x),x2=Math.max(drag.x0,pt.x),y1=Math.min(drag.y0,pt.y),y2=Math.max(drag.y0,pt.y);
+    Object.entries({x:x1,y:y1,width:x2-x1,height:y2-y1}).forEach(([k,v])=>drag.rect.setAttribute(k,v));
+    drag.hits=S.board.comps.filter(c=>c.x*G<x2&&c.x*G+cw(c)*G>x1&&c.y*G<y2&&c.y*G+ch(c)*G>y1).map(c=>c.id);
+    svgEl().querySelectorAll('[data-comp]').forEach(g=>g.classList.toggle('boxhit',drag.hits.includes(g.dataset.comp)));return}
+  if(drag.kind==='handle'){const q=[snapH(pt.x),snapH(pt.y)];const o=drag.w.pts[drag.i];if(o&&(o[0]!==q[0]||o[1]!==q[1])){drag.w.pts[drag.i]=q;drag.moved=true;renderBoard()}return}
+  if(drag.kind==='move'){let dx=Math.round((pt.x-drag.sx)/G),dy=Math.round((pt.y-drag.sy)/G);
+    const xs=drag.orig.map(o=>o[0]),ys=drag.orig.map(o=>o[1]);
+    const ws=drag.orig.map(o=>{const c=comp(o[2]);return c?cw(c):CW}),hs=drag.orig.map(o=>{const c=comp(o[2]);return c?ch(c):CH});
+    dx=Math.max(-Math.min(...xs),Math.min(Math.min(...xs.map((x,i)=>BW-ws[i]-x)),dx));dy=Math.max(-Math.min(...ys),Math.min(Math.min(...ys.map((y,i)=>BH-hs[i]-y)),dy));
+    if(dx!==drag.dx||dy!==drag.dy){drag.dx=dx;drag.dy=dy;drag.moved=true;
+      drag.ids.forEach((id,k)=>{const c=comp(id);c.x=drag.orig[k][0]+dx;c.y=drag.orig[k][1]+dy});
+      drag.wp.forEach(({w,o})=>{w.pts=o.map(q=>[q[0]+dx*G,q[1]+dy*G])});renderBoard()}}
+  else if(drag.kind==='wire'){const c=comp(drag.from.cid);const a=pinPos(c,drag.from.port,drag.from.side);
+    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)drag.moved=true;
+    if(drag.moved){const tgt=document.elementFromPoint(e.clientX,e.clientY);const q=magnet(drag.from,pt,tgt);
+      if(!S.mag!==!q||(q&&S.mag&&(q.cid!==S.mag.cid||q.port!==S.mag.port)))setMagnet(q);
+      const b=magPos(q)||pt;rubber.setAttribute('d',drag.from.side==='out'?wirePath(a,b):wirePath(b,a))}}
+});
+document.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;
+  if(d.kind==='pan'){svgEl().classList.remove('panning');if(!d.moved&&d.view){S.group=[];if(d.view.cid){S.sel={t:'c',id:d.view.cid};showTab('part')}else if(d.view.wid){S.sel={t:'w',id:d.view.wid};showTab('part')}else S.sel=null;renderBoard();renderSide();return}if(!d.moved&&d.tap)emptyClick(d.tap,e);else if(!d.moved&&d.blank&&(S.sel||S.group.length)){S.sel=null;S.group=[];renderBoard();renderSide()}return}
+  if(d.kind==='box'){svgEl().classList.remove('boxing');
+    if(!d.moved){emptyClick(d.pt,e);return}
+    if(d.rect)d.rect.remove();
+    let ids=d.add?d.base.concat(d.hits.filter(h=>!d.base.includes(h))):d.hits;setGroup(ids);renderBoard();renderSide();if(ids.length)showTab('part');return}
+  if(d.kind==='move'){if(d.moved){S.undo.push(d.snap);persist();changed()}}
+  else if(d.kind==='handle'){if(d.moved){S.undo.push(d.snap);persist();renderBoard()}}
+  else if(d.kind==='wire'){rubber.setAttribute('d','');wireMode(null);const mag=S.mag;setMagnet(null);
+    const tgt=document.elementFromPoint(e.clientX,e.clientY);
+    if(!d.moved){S.pend=(S.pend&&S.pend.cid===d.from.cid&&S.pend.port===d.from.port&&S.pend.side===d.from.side)?null:d.from;S.pendPts=[];renderBoard();hint();return}
+    const q=mag||magnet(d.from,toSvg(e),tgt);
+    if(q)connect(d.from,q);
+    else{renderBoard();flashHint('No pin close enough, so no wire was made. Drop on a pin or part, or click a pin, click the board for bends, then click the other pin.')}}
+});
+function dblTap(key){const now=Date.now();const hit=S.lastTap&&S.lastTap.key===key&&now-S.lastTap.t<420;S.lastTap=hit?null:{key,t:now};return hit}
+function removeBend(w,i){commit();toCustom(w);w.pts.splice(i,1);if(!w.pts.length)delete w.pts;changed()}
+function addBend(w,pt){commit();toCustom(w);const q=[snapH(pt.x),snapH(pt.y)];
+  const a=comp(w.from[0]),b=comp(w.to[0]);const p1=pinPos(a,w.from[1],'out'),p2=pinPos(b,w.to[1],'in');let bi=0,bl=1e9;
+  for(let k=0;k<=w.pts.length;k++){const t=w.pts.slice();t.splice(k,0,q);const V=orthoPts(p1,t,p2);let l=0;for(let j=1;j<V.length;j++)l+=Math.abs(V[j][0]-V[j-1][0])+Math.abs(V[j][1]-V[j-1][1]);if(l<bl){bl=l;bi=k}}
+  w.pts.splice(bi,0,q);S.sel={t:'w',id:w.id};changed()}
+document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase();if(tag==='input'||tag==='textarea'||tag==='select')return;
+  if((e.key==='Delete'||e.key==='Backspace')&&(S.sel||S.group.length)&&!S.viewMode){e.preventDefault();delSel()}
+  else if(e.key==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();undo()}
+  else if(e.key==='a'&&(e.ctrlKey||e.metaKey)){e.preventDefault();setGroup(S.board.comps.map(c=>c.id));renderBoard();renderSide();showTab('part')}
+  else if(e.key==='d'&&(e.ctrlKey||e.metaKey)){e.preventDefault();dupSel()}
+  else if(S.debug&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();stopPlay();step(e.key==='ArrowRight'?1:-1)}
+  else if(!S.debug&&selIds().length&&e.key.startsWith('Arrow')){e.preventDefault();nudge(e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0)}
+  else if(e.key==='Escape'){S.armed=null;S.pend=null;S.pendPts=[];S.sel=null;S.group=[];renderPalette();renderBoard();renderSide();hint()}});
+function nudge(dx,dy){const ids=selIds(),cs=ids.map(comp);
+  if(cs.some(c=>c.x+dx<0||c.x+dx>BW-cw(c)||c.y+dy<0||c.y+dy>BH-ch(c)))return;commit();
+  cs.forEach(c=>{c.x+=dx;c.y+=dy});S.board.wires.forEach(w=>{if(w.pts&&ids.includes(w.from[0])&&ids.includes(w.to[0]))w.pts=w.pts.map(q=>[q[0]+dx*G,q[1]+dy*G])});changed()}
+function delSel(){const ids=selIds();if(!ids.length&&!(S.sel&&S.sel.t==='w'))return;commit();
+  if(ids.length){S.board.comps=S.board.comps.filter(c=>!ids.includes(c.id));S.board.wires=S.board.wires.filter(w=>!ids.includes(w.from[0])&&!ids.includes(w.to[0]))}
+  else S.board.wires=S.board.wires.filter(w=>w.id!==S.sel.id);
+  S.sel=null;S.group=[];changed()}
+function dupSel(){const ids=selIds();if(!ids.length)return;const cs=ids.map(comp);
+  const x1=Math.min(...cs.map(c=>c.x)),x2=Math.max(...cs.map(c=>c.x)),y1=Math.min(...cs.map(c=>c.y)),y2=Math.max(...cs.map(c=>c.y));
+  let dx=0,dy=y2-y1+CH+1;if(y2+dy>BH-CH){dy=0;dx=x2-x1+CW+1;if(x2+dx>BW-CW){dx=Math.min(2,BW-CW-x2);dy=Math.min(2,BH-CH-y2)}}
+  commit();const map={};
+  cs.forEach(c=>{const n={id:uid('c'),type:c.type,x:c.x+dx,y:c.y+dy,params:JSON.parse(JSON.stringify(c.params||{}))};map[c.id]=n.id;S.board.comps.push(n)});
+  S.board.wires.filter(w=>map[w.from[0]]&&map[w.to[0]]).forEach(w=>{const n={id:uid('w'),from:[map[w.from[0]],w.from[1]],to:[map[w.to[0]],w.to[1]]};if(w.pts)n.pts=w.pts.map(q=>[q[0]+dx*G,q[1]+dy*G]);S.board.wires.push(n)});
+  setGroup(Object.values(map));changed();showTab('part')}
+function hint(){const h=$('#hint');if(S.errUntil&&Date.now()<S.errUntil)return;
+  if(S.armed){h.textContent=`Placing ${IW.COMP[S.armed].name}: tap the board where it should go (Esc to cancel).`;h.className='on'}
+  else if(S.pend){h.textContent=`Wiring from the "${S.pend.port}" pin: tap the board to place bends (${(S.pendPts||[]).length} so far), then tap a ${S.pend.side==='out'?'input (left)':'output (right)'} pin to finish. Esc cancels.`;h.className='on'}
+  else if(S.viewMode){h.textContent='View mode: tap a part to see it, drag anywhere to scroll, pinch to zoom, press ▶ on a trigger to fire it. Tap ✎ Edit to change the board.';h.className=''}
+  else if(window.matchMedia&&matchMedia('(pointer:coarse)').matches){h.textContent='Drag a pin onto another pin or part to wire it. Tap a part to pick it, drag it to move it; pinch to zoom, swipe empty board to scroll. Tap the SP bubble on a Manual Intake to set it.';h.className=''}
+  else{h.textContent='Drag a pin onto another pin or part to wire it. Drag empty board to box-select (Shift adds); Shift-click picks parts. Right-drag or Space-drag pans; Ctrl + scroll zooms.';h.className=''}}
+
+// ---------------------------------------------------------------- side panel
+function showTab(t){S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+function renderSide(){renderTest();renderPart()}
+
+function ctxControls(){
+  const b=S.an&&S.an.flat?S.an.flat:S.board,has=t=>b.comps.some(c=>c.type===t);let h='';
+  const opt=(o,v)=>Object.entries(o).map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
+  if(has('lock'))h+=`<div class="row"><label>Holder</label><select data-ctx="bonded"><option value="1"${S.ctx.bonded?' selected':''}>Bonded owner</option><option value="0"${!S.ctx.bonded?' selected':''}>Someone else</option></select></div>`;
+  if(has('antenna')||has('uplink')||has('router')||has('encoder')){h+=`<div class="small muted" style="margin-top:8px">Outgoing</div>`;
+    h+=`<div class="row"><label>Recipient</label><input type="text" data-ctx="recipientName" value="${esc(S.ctx.recipientName)}"></div>`;
+    h+=`<div class="row"><label>Recipient is</label><select data-ctx="recipient">${opt(IW.RECIPIENTS,S.ctx.recipient)}</select></div>`;
+    if(b.comps.some(c=>c.type==='matrix'&&(c.params||{}).spell==='vortexwarp'))h+=`<div class="row"><label>Thing to send</label><select data-ctx="item">${opt(Object.fromEntries(Object.entries(IW.ITEMS).map(([k,v])=>[k,v.name])),S.ctx.item)}</select></div>`;
+  }
+  if(has('receiver')){h+=`<div class="row"><label>Incoming</label><select data-ctx="inType">${opt(IW.INTYPES,S.ctx.inType)}</select></div>`;
+    h+=`<div class="row"><label>Addressed to</label><select data-ctx="inTo">${opt(IW.INTO,S.ctx.inTo)}</select></div>`;
+    h+=`<div class="row"><label>Sender</label><input type="text" data-ctx="inFrom" value="${esc(S.ctx.inFrom)}"></div>`;}
+  if(S.an&&S.an.fingers&&S.an.fingers.length){const fs=S.an.fingers;h+=`<div class="row"><label>Fingers held</label><span class="fings">${fs.map(c=>{const nm=c.label||'?';return `<label class="fing${S.ctx.fingers&&S.ctx.fingers[c.id]?' on':''}"><input type="checkbox" data-finger="${c.id}"${S.ctx.fingers&&S.ctx.fingers[c.id]?' checked':''}>${esc(nm)}</label>`}).join('')}</span></div><div class="muted small">Hold Finger Runes, then fire a function.</div>`}
+  if(has('ccell')&&!has('slot')){const mx=Math.max(1,...b.comps.filter(c=>c.type==='ccell').map(c=>chainLen(b,c.id)));
+    h+=`<div class="row"><label>Cells filled (each chain)</label><select data-ctx="charges"><option value=""${S.ctx.charges==null||S.ctx.charges===''?' selected':''}>All full</option>${Array.from({length:mx+1},(_,k)=>`<option value="${k}"${String(S.ctx.charges)===String(k)?' selected':''}>${k}</option>`).join('')}</select></div>`}
+  if(has('slot')){const sl=b.comps.find(c=>c.type==='slot');const mx=Math.max(1,+((sl.params||{}).max||3));
+    h+=`<div class="row"><label>Charges stored${b.comps.filter(c=>c.type==='slot').length>1?' (each slot)':''}</label><select data-ctx="charges"><option value=""${S.ctx.charges==null||S.ctx.charges===''?' selected':''}>Full (${mx})</option>${Array.from({length:mx+1},(_,k)=>`<option value="${k}"${String(S.ctx.charges)===String(k)?' selected':''}>${k}</option>`).join('')}</select></div><div class="small muted" style="margin:-2px 0 4px">The live run uses the real charge count instead.</div>`}
+  if(has('relay'))h+=`<div class="row"><label>Switch Relay</label><select data-ctx="relay"><option value="on"${S.ctx.relay!=='off'?' selected':''}>Closed (running)</option><option value="off"${S.ctx.relay==='off'?' selected':''}>Open (off)</option></select></div>`;
+  if(has('fault')||has('module'))h+=`<div class="row"><label>Condition</label><select data-ctx="damaged"><option value=""${!S.ctx.damaged?' selected':''}>Intact</option><option value="1"${S.ctx.damaged?' selected':''}>Damaged (repairs running)</option></select></div>`;
+  if(has('latch'))h+=`<div class="row"><label>Concentration lattice</label><select data-ctx="held"><option value="held"${S.ctx.held!=='off'?' selected':''}>Held</option><option value="off"${S.ctx.held==='off'?' selected':''}>Released</option></select></div><div class="small muted" style="margin:-2px 0 4px">In the live run a core latches by itself once its power pin can pay, if its spell comes in on a steady line; a core with a set trigger waits for that trigger.</div>`;
+  if(has('resus'))h+=`<div class="row"><label>Patient</label><select data-ctx="target">${opt(IW.TARGETS,S.ctx.target)}</select></div>`;
+  return h?`<h3>Situation</h3>${h}`:'';
+}
+// length of the overflow chain a Charge Cell belongs to (cells filled in order)
+function chainLen(b,id){let head=id;for(let k=0;k<20;k++){const w=b.wires.find(w=>w.to[0]===head&&w.to[1]==='in'&&w.from[1]==='overflow');if(!w)break;head=w.from[0]}let n=1,cur=head;for(let k=0;k<20;k++){const w=b.wires.find(w=>w.from[0]===cur&&w.from[1]==='overflow');if(!w)break;n++;cur=w.to[0]}return n}
+function heldTxt(){const fs=((S.an&&S.an.fingers)||[]).filter(c=>S.ctx.fingers&&S.ctx.fingers[c.id]).map(c=>c.label||'?');return fs.length?' ('+fs.join(' + ')+')':''}
+function resHTML(r){
+  const uses=r.uses?`<span class="chip">${esc(r.uses.txt)}</span>`:'';
+  const sus=r.sustain?`<span class="chip"${r.sustainHold&&!r.sustainHold.full?' style="border-color:var(--bad);color:#ffb3ad"':''}>sustained ${IW.dur(r.sustain.ext)}: ${r.sustain.rate<0.1?r.sustain.rate.toFixed(3):IW.fmt(r.sustain.rate)} mana/s, ${IW.fmt(r.sustain.total)} SP in all${r.sustainHold?' · '+esc(r.sustainHold.txt):''}</span>`:'';
+  if(!r.ok)return`<div class="res bad"><div class="rt">✘ ${esc(r.title||'Failed')}</div><div class="small">${esc(r.fail)}</div></div>`;
+  const st=r.stats||{};const chips=[st.range&&'Range: '+st.range,st.roll,st.dmg,st.heal&&'Heals '+st.heal].filter(Boolean).map(x=>`<span class="chip">${esc(x)}</span>`).join('');
+  return`<div class="res"><div class="rt">${esc(r.title)}</div><div class="small">${esc(r.text)}</div>
+   <div class="chips">${chips}${r.perUse?`<span class="chip">${IW.fmt(r.perUse)} SP per use (${Math.round(r.perUse*IW.MANA_PER_SP)} mana)</span>`:''}${uses}${sus}</div>
+   ${(r.lines||[]).map(l=>`<div class="small muted">${esc(l)}</div>`).join('')}
+   ${r.outcome?`<div class="out ${r.outcome.ok?'ok':'no'}">${r.outcome.ok?'✔':'✘'} ${esc(r.outcome.msg)}</div>`:''}
+   ${(r.warn||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')}${r.hint?`<div class="small" style="color:#bff6ff;margin-top:4px">${esc(r.hint)}</div>`:''}</div>`;
+}
+function renderTest(){const sd=$('#side'),keepY=sd?sd.scrollTop:0;renderTest0();if(sd&&sd.scrollTop!==keepY)sd.scrollTop=keepY}
+function renderTest0(){
+  const an=S.an,p=$('#p-test');if(!an){p.innerHTML='';return}
+  let h=`<div id="dbgslot"></div><div id="liveslot"></div><div class="muted small">Press a function's <b>Fire</b> to watch mana run through the board. Parts glow cyan when powered, red when they fail, and amber while waiting.</div>`;
+  h+=ctxControls();
+  if(an.running&&an.running.items.length){const R=an.running;
+    h+=`<h3>Running cost</h3><div class="livebox"><div><b style="font-size:16px;color:#bff6ff">${IW.fmt(R.total)} mana/s</b> <span class="muted small">(${IW.fmt(R.total)} SP a minute) while everything is on</span></div>`+
+      R.items.map(x=>`<div class="lrow"><span style="flex:1">${esc(x.label)}</span><span class="lt">${x.rate<0.1?x.rate.toFixed(3):IW.fmt(x.rate)} mana/s</span></div>`+(x.items?x.items.map(y=>`<div class="lrow small muted" style="padding-left:14px"><span style="flex:1">${esc(y.label)}</span><span>${y.rate<0.1?y.rate.toFixed(3):IW.fmt(y.rate)}</span></div>`).join(''):'')).join('')+`</div>`}
+  if(an.issues.length)h+=`<h3>Board check</h3>`+an.issues.map(i=>`<div class="issue" data-goto="${i.id||''}">⚠ ${esc(i.msg)}</div>`).join('');
+  h+=`<h3>Functions</h3>`;
+  if(!an.fns.length)h+=`<div class="muted small">No functions yet. A working implement needs a power source, then a Trigger Rune (one per function), a Spell Matrix and an emitter, all wired in order.</div>`;
+  an.fns.forEach((f,i)=>{
+    const firstUse=f.results.find(r=>r.uses);
+    h+=`<div class="fn${S.view===i?' viewing':''}" data-fn="${i}"><div class="fnh"><div class="t"><b>${esc(f.name)}</b><small>${esc(f.trigger)}</small></div><button data-dbg="${i}" title="Step through the mana flow part by part">Step through</button><button class="fire" data-fire="${i}">${S.view===i?'Hide':f.incoming?'Receive':f.id?'Fire':'Show'}</button></div>${f.results.map(resHTML).join('')}</div>`;
+  });
+  h+=`<h3>Parts</h3><div class="small muted">${S.board.comps.length} parts · ${S.board.wires.length} wires · parts cost ≈ <b>${an.gp} gp</b></div>`;
+  p.innerHTML=h;
+  p.querySelectorAll('[data-ctx]').forEach(inp=>inp.onchange=inp.oninput=()=>{const k=inp.dataset.ctx;S.ctx[k]=k==='bonded'?inp.value==='1':k==='damaged'?!!inp.value:inp.value;if(S.live){S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);S.live.g=null}if(inp.tagName!=='INPUT'||inp.type!=='text'||true){recompute(k==='recipientName')}});
+  p.querySelectorAll('[data-finger]').forEach(cb=>cb.onchange=()=>{const f=Object.assign({},S.ctx.fingers||{});if(cb.checked)f[cb.dataset.finger]=true;else delete f[cb.dataset.finger];S.ctx.fingers=f;if(S.live){S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);S.live.g=null}recompute()});
+  p.querySelectorAll('[data-fire]').forEach(b=>b.onclick=()=>fire(+b.dataset.fire));
+  p.querySelectorAll('[data-dbg]').forEach(b=>b.onclick=()=>startDebug(+b.dataset.dbg));
+  if(S.debug)renderDebug();
+  renderLivePanel();
+  p.querySelectorAll('[data-goto]').forEach(d=>d.onclick=()=>{if(d.dataset.goto){S.sel={t:'c',id:d.dataset.goto};renderBoard();renderPart();showTab('part')}});
+}
+function pressTrigger(id){const i=S.an.fns.findIndex(f=>f.id===id);if(i<0)return;showTab('test');
+  if(S.live){liveFire(i)}else{stopPlay();S.debug=null;S.view=i;S.firing=true;renderBoard();renderTest();clearTimeout(S.ft);S.ft=setTimeout(()=>{S.firing=false;renderBoard()},1400)}
+  const card=document.querySelector(`.fn[data-fn="${i}"]`);if(card)card.classList.add('flash')
+  if(!S.live)toastFn(S.an.fns[i])}
+function toastFn(f,res){const t=$('#toast');const rs=res||f.results;
+  t.innerHTML=`<b>${esc(f.name)}</b>`+rs.map(r=>r.ok===false?`<div class="bad">✘ ${esc(r.fail||r.txt)}</div>`:`<div>${esc(r.title||r.txt)}${r.outcome?`<span class="${r.outcome.ok?'ok':'bad'}"> — ${esc(r.outcome.msg)}</span>`:''}${r.stats&&r.stats.dmg?` · ${esc(r.stats.dmg)}`:''}</div>`).join('');
+  t.classList.add('on');clearTimeout(S.tt);S.tt=setTimeout(()=>t.classList.remove('on'),3800)}
+function fire(i){stopPlay();S.debug=null;if(S.live&&S.an.fns[i]&&S.an.fns[i].id&&!S.an.fns[i].incoming){liveFire(i);return}if(S.view===i){S.view=null;S.firing=false;renderBoard();renderTest();renderPart();return}S.view=i;S.firing=true;renderBoard();renderTest();const card=document.querySelector(`.fn[data-fn="${i}"]`);if(card){card.classList.add('flash')}
+  clearTimeout(S.ft);S.ft=setTimeout(()=>{S.firing=false;renderBoard()},1400)}
+
+// ---------------------------------------------------------------- debugger
+function dbgLog(){const f=S.debug&&S.an&&S.an.fns[S.debug.fn];return f?f.run.log:[]}
+function startDebug(i){stopPlay();S.debug={fn:i,step:0};S.view=i;showTab('test');renderBoard();renderTest()}
+function stopDebug(){stopPlay();S.debug=null;renderBoard();renderTest()}
+function stopPlay(){if(S.play){clearInterval(S.play);S.play=null}}
+function step(d){const L=dbgLog();if(!L.length)return;S.debug.step=Math.max(0,Math.min(L.length-1,S.debug.step+d));renderBoard();renderDebug()}
+const cname=id=>{const c=comp(id);return c?IW.COMP[c.type].name:id};
+function sigTxt(g){if(!g)return'<span class="muted">nothing</span>';
+  const bits=[];
+  if(g.kind==='data')bits.push('<span class="k">data</span>');
+  else if(g.kind==='charge')bits.push(`<span class="k">charge</span> ${g.regen===Infinity?'∞':IW.fmt(g.regen)} mana/s`);
+  else bits.push(`<span class="k">pulse</span> ${IW.fmt(g.mana)} SP`);
+  if(g.stored)bits.push(`core bank ${IW.fmt(g.stored)}`);
+  if(g.el.length)bits.push('el: '+g.el.join('+'));
+  if(g.spell)bits.push('spell: '+esc(g.spell));
+  if(g.adj)bits.push(`cost ${g.adj>0?'+':''}${g.adj}`);
+  if(g.mods.length)bits.push('mods: '+g.mods.join(', '));
+  if(g.filters.length)bits.push('blocks: '+g.filters.join(', '));
+  if(g.cap!=null)bits.push('max lvl '+g.cap);
+  if(g.diode)bits.push('diode');if(g.bleed)bits.push('bleed');
+  if(g.data)bits.push(esc(g.data));
+  return bits.join(' · ')}
+function deltaTxt(e){
+  const inM=e.ins.reduce((a,x)=>a+(x.sig&&x.sig.kind!=='data'?x.sig.mana:0),0);
+  const o=e.outs.find(x=>x.sig);const d=[];
+  if(!e.ins.length&&o)d.push('source: creates the signal');
+  if(o&&e.ins.length&&o.sig.kind!=='data'){const diff=o.sig.mana-inM;if(Math.abs(diff)>.01)d.push(`mana ${diff>0?'+':''}${IW.fmt(diff)}`)}
+  if(o){const ie=new Set(e.ins.flatMap(x=>x.sig?x.sig.el:[]));o.sig.el.filter(x=>!ie.has(x)).forEach(x=>d.push('+'+x+' essence'));
+    if(o.sig.spell&&!e.ins.some(x=>x.sig&&x.sig.spell))d.push('shaped into '+o.sig.spell);
+    const ia=Math.max(0,...e.ins.map(x=>x.sig?x.sig.adj:0));if(o.sig.adj!==ia&&e.ins.length)d.push(`spell cost ${o.sig.adj-ia>0?'+':''}${o.sig.adj-ia}`)}
+  if(e.ins.length>1&&o)d.push(`${e.ins.length} lines merged`);
+  e.outs.forEach(x=>{if(x.wires.length>1&&x.sig)d.push(`split ${x.wires.length} ways`)});
+  return d}
+function renderDebug(){const slot=$('#dbgslot');if(!slot||!S.debug)return;const L=dbgLog();const f=S.an.fns[S.debug.fn];
+  if(!L.length){slot.innerHTML=`<div id="dbg"><div class="dh"><b>Debug: ${esc(f.name)}</b><button id="dx">✕</button></div><div class="small">No mana moved: nothing is powered.</div></div>`;$('#dx').onclick=stopDebug;return}
+  const e=L[S.debug.step];const stCol={on:'var(--mana)',fail:'var(--bad)',off:'var(--warn)',idle:'var(--dim)'}[e.state]||'var(--dim)';
+  let h=`<div id="dbg"><div class="dh"><b>🐞 ${esc(f.name)}: step ${S.debug.step+1} / ${L.length}</b>
+   <button id="dfirst" title="First">⏮</button><button id="dprev" title="Previous (←)">◀</button><button id="dplay">${S.play?'⏸':'▶ Play'}</button><button id="dnext" title="Next (→)">▶</button><button id="dlast" title="Last">⏭</button><button id="dx" title="Close debugger">✕</button></div>
+   <input type="range" id="drange" min="0" max="${L.length-1}" value="${S.debug.step}">
+   <div style="margin:6px 0 2px"><b>${esc(IW.COMP[e.type].name)}</b> <span style="color:${stCol}">● ${e.state==='on'?'passed':e.state==='fail'?'failed':e.state==='off'?'held':'idle'}</span></div>`;
+  if(e.ins.length)h+=e.ins.map(x=>`<div class="io"><span class="k">IN</span> ${esc(x.port)} ← ${esc(cname(x.from))}<br>${sigTxt(x.sig)}</div>`).join('');
+  e.outs.forEach(x=>{if(!x.wires.length&&!x.sig)return;
+    h+=`<div class="io"><span class="k">OUT</span> ${esc(x.port)}${x.sig?'':': <span class="muted">blocked</span>'}${x.sig?'<br>'+sigTxt(x.sig):''}${x.wires.length>1&&x.sig?x.wires.map(w=>`<br>&nbsp;→ ${esc(cname(w.to))}: ${w.sig?IW.fmt(w.sig.mana):0} mana`).join(''):x.wires.length===1?`<br>&nbsp;→ ${esc(cname(x.wires[0].to))}`:''}</div>`});
+  for(const r of e.results)h+=`<div class="io"><span class="k">EMIT</span> ${r.ok?esc(r.title):'<span style="color:var(--bad)">'+esc(r.fail)+'</span>'}${r.spellCost?`<br>${IW.fmt(r.mana)} SP arrived · spell used ${r.spellCost} SP · ${r.excess>0.05?IW.fmt(r.excess)+' SP spare':'nothing spare'}`:''}</div>`;
+  const d=deltaTxt(e);if(d.length)h+=`<div class="small delta">Change here: ${esc(d.join(' · '))}</div>`;
+  if(e.note)h+=`<div class="small" style="color:${e.state==='fail'?'var(--bad)':'var(--dim)'}">${esc(e.note)}</div>`;
+  if(e.warn)h+=`<div class="warn">⚠ ${esc(e.warn)}</div>`;
+  h+=`<div class="stp">Parts are visited in flow order. Lit wires show the mana that has moved so far, and labels show how much each wire carries.</div></div>`;
+  slot.innerHTML=h;
+  $('#dx').onclick=stopDebug;$('#dprev').onclick=()=>{stopPlay();step(-1)};$('#dnext').onclick=()=>{stopPlay();step(1)};
+  $('#dfirst').onclick=()=>{stopPlay();step(-1e9)};$('#dlast').onclick=()=>{stopPlay();step(1e9)};
+  $('#drange').oninput=ev=>{stopPlay();S.debug.step=+ev.target.value;renderBoard();renderDebug()};
+  $('#dplay').onclick=()=>{if(S.play){stopPlay();renderDebug();return}if(S.debug.step>=L.length-1)S.debug.step=-1;
+    S.play=setInterval(()=>{if(!S.debug||S.debug.step>=dbgLog().length-1){stopPlay();if(S.debug)renderDebug();return}step(1)},900);step(1)};
+}
+// ---------------------------------------------------------------- live mana clock
+let lastT=0,lastR=0;
+function clock(t){t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(sec).padStart(2,'0')}
+function liveSync(){if(!S.live)return;S.live.board=S.board;S.live.g=null;S.live.lib=library();S.live.ctx=Object.assign(IW.defaultCtx(),S.ctx);
+  for(const c of LC()){if(S.live.store[c.id]==null&&(c.type==='cap'||c.type==='battery'))S.live.store[c.id]=0;if(S.live.store[c.id]==null&&c.type==='core')S.live.store[c.id]=S.live.capacity(c)}}
+function liveToggle(){if(S.running){S.running=false}else{if(!S.live)S.live=new IW.Live(S.board,S.ctx,library());S.running=true;S.view=null;S.debug=null;lastT=performance.now();(cancelAnimationFrame(S.raf),S.raf=requestAnimationFrame(liveTick))}liveBar();renderBoard();renderTest()}
+function setViewMode(v){S.viewMode=!!v;store.set('iw.viewMode',S.viewMode);const b=$('#bmode');if(b){b.textContent=S.viewMode?'👁 View':'✎ Edit';b.classList.toggle('primary',!S.viewMode)}document.body.classList.toggle('viewmode',S.viewMode);if(S.viewMode){S.pend=null;S.pendPts=[];S.armed=null;renderPalette()}hint();renderBoard()}
+function liveReset(){S.openRounds=new Set();S.running=false;S.live=null;S.liveFire=null;S.liveLog=[];S.roundLog=[];S.roundSnap=null;liveBar();renderBoard();renderTest()}
+function liveTick(now){if(!S.running||!S.live)return;const real=Math.max(0,Math.min(.25,(now-lastT)/1000));lastT=Math.max(lastT,now);const sim=real*S.speed;const n=Math.max(1,Math.min(400,Math.ceil(sim/.5)));const dt=sim/n;try{for(let i=0;i<n;i++)S.live.step(dt)}catch(err){console.error(err);S.running=false;liveBar();reportErr(err);return}
+  if(now-lastR>150){lastR=now;liveRefresh();renderLivePanel();{const pm=$('#pmodlive'),sc=S.sel&&S.sel.t==='c'&&comp(S.sel.id);if(pm&&sc&&sc.type==='module')pm.innerHTML=modLiveHtml(sc)}$('#lclock').textContent=clock(S.live.t)}(cancelAnimationFrame(S.raf),S.raf=requestAnimationFrame(liveTick))}
+const shortSp=n=>n.replace(/ \(.*\)$/,'').replace('Protection from','Prot. from').replace('Detect Evil and Good','Detect Evil/Good');
+function modLiveHtml(c){const L=S.live;if(!L||!L.rate||L.rate[c.id]==null)return'';const need=L.rate[c.id],got=L.inRate[c.id]||0;
+  const fr=got<1e-4?0:L.starved[c.id]?Math.min(1,got/need):1;const items=(L.items&&L.items[c.id])||[];
+  const head=fr===0?'<span class="warn">Off: no power reaching the chip</span>':fr<1?`<span class="warn">Starved: getting ${IW.fmt(got)} of ${IW.fmt(need)} mana/s (${Math.round(fr*100)}%)</span>`:`<span style="color:#5fe6a0">Running: ${IW.fmt(need)} mana/s, fully fed</span>`;
+  return `<h3>Live now</h3><div class="small">${head}${items.map(x=>{const rt=(L.runT&&L.runT[c.id])||0;const casts=x.every&&rt>0?Math.floor(rt/x.every)+1:0;
+    return `<div>${fr>=1?'✔':'✘'} ${esc(x.label)} <span class="muted">${fr>=1?(x.every?`cast ×${casts}, next in ${IW.dur(x.every-(rt%x.every))}`:'held'):fr>0?'short of mana, may drop':'off'}</span></div>`}).join('')}</div>`}
+// SP spent since a snapshot of the live counters: running parts (mana → SP), spells cast from stored mana, and the wielder's own SP
+function spentSince(u0){const L=S.live,u=(L&&L.used)||{},b=u0||{};const d=k=>Math.max(0,(u[k]||0)-(b[k]||0));
+  const imp=d('run')/IW.MANA_PER_SP+d('cast');return{imp,run:d('run')/IW.MANA_PER_SP,cast:d('cast'),wielder:d('wielder'),free:d('free')}}
+function spentHTML(x){const f=v=>v<0.01&&v>0?'<0.01':(Math.round(v*100)/100).toString();
+  const parts=[`implement <b>${f(x.imp)} SP</b>`+(x.imp>0?` <span class="muted">(${f(x.cast)} cast · ${f(x.run)} running)</span>`:''),`wielder <b>${f(x.wielder)} SP</b>`+(x.free>0?` <span class="muted">+ ${f(x.free)} free cantrip</span>`:'')];
+  return `<div class="rl rsp">SP spent: <b>${f(x.imp+x.wielder)} SP</b> · ${parts.join(' · ')}</div>`}
+// remember which round entries are expanded across redraws
+document.addEventListener('toggle',e=>{const d=e.target;if(!d||!d.dataset||d.dataset.rnd==null)return;S.openRounds=S.openRounds||new Set();const k=+d.dataset.rnd;if(d.open)S.openRounds.add(k);else S.openRounds.delete(k)},true);
+function roundOf(t){return Math.floor(t/6+1e-9)}
+function liveBar(){$('#lrun').textContent=S.running?'⏸ Pause':'▶ Live';$('#lreset').style.display=S.live?'':'none';$('#lclock').textContent=S.live?`R${roundOf(S.live.t)} · ${clock(S.live.t)}`:''}
+// advance exactly to the end of the next 6-second round, then pause and summarise what happened
+function liveRound(){if(!S.live)S.live=new IW.Live(S.board,S.ctx,library());S.running=false;cancelAnimationFrame(S.raf);S.view=null;S.debug=null;
+  const L=S.live,RF=liveRefs(),t0=L.t,target=(roundOf(t0)+1)*6;
+  const takeSnap=()=>{const o={t:L.t,store:Object.assign({},L.store),heat:Object.assign({},L.heat),fires:Object.assign({},L.fires||{}),cracked:Object.assign({},L.cracked),held:Object.assign({},L.held),runT:Object.assign({},L.runT||{}),used:Object.assign({run:0,cast:0,wielder:0,free:0},L.used||{}),modOn:{}};
+    for(const c of LC())if(c.type==='module')o.modOn[c.id]=(L.inRate[c.id]||0)>1e-4&&!L.starved[c.id];return o};
+  // compare against the end of the previous round, so presses made while paused count in this round
+  const snap=S.roundSnap&&S.roundSnap.live===L&&Math.abs(S.roundSnap.t-t0)<1e-6?S.roundSnap:takeSnap();
+  const vent={};
+  try{while(L.t<target-1e-9){const dt=Math.min(.5,target-L.t);L.step(dt);for(const c of LC())if(c.type==='bleed')vent[c.id]=(vent[c.id]||0)+(L.vent[c.id]||0)*dt}}catch(err){console.error(err);reportErr(err)}
+  L.t=Math.round(L.t*1000)/1000;
+  const lines=[],nm=c=>`<b>${RF[c.id]}</b> ${esc(IW.COMP[c.type].name)}`;
+  for(const g of (S.liveLog||[]).filter(g=>g.t>=t0-1e-9&&g.t<target-1e-9).reverse())lines.push(`<span class="mono">${clock(g.t)}</span> <b>${esc(g.name)}</b>: ${g.res.map(x=>`<span style="color:${x.ok?'var(--good)':'var(--bad)'}">${esc(x.txt)}</span>`).join('; ')}`);
+  for(const c of LC()){
+    if(c.type==='clock'){const d=((L.fires||{})[c.id]||0)-(snap.fires[c.id]||0);if(d>0)lines.push(`${nm(c)} cast ${d>1?'×'+d:'once'}`)}
+    const cap=L.capacity(c);if(cap){const a=snap.store[c.id]||0,b=L.store[c.id]||0;if(Math.abs(b-a)>.05){if(c.type==='ccell'){lines.push(`${nm(c)}: ${a>=cap-1e-6?'charged':'empty'} → ${b>=cap-1e-6?'charged':'empty'}`)}else if(c.type==='slot'){const pp=IW.cleanParams('slot',c.params),per=pp.size*IW.MANA_PER_SP;{const ca=Math.floor(a/per+1e-9),cb=Math.floor(b/per+1e-9);lines.push(`${nm(c)}: ${IW.fmt(a/IW.MANA_PER_SP)} → ${IW.fmt(b/IW.MANA_PER_SP)} SP (${cb===ca?cb:ca+' → '+cb} full charge${cb===1?'':'s'})`)}}else lines.push(`${nm(c)}: ${Math.round(a)} → ${Math.round(b)} of ${cap} mana${b>=cap-.05?' (full)':''}`)}}
+    const ha=snap.heat[c.id]||0,hb=L.heat[c.id]||0;if(Math.abs(hb-ha)>.05)lines.push(`${nm(c)} heat: ${IW.fmt(ha)} → ${IW.fmt(hb)} <span class="muted">of ${IW.CRACK_AT}</span>`);
+    if(L.cracked[c.id]&&!snap.cracked[c.id])lines.push(`<span style="color:var(--bad)">${nm(c)} CRACKED</span>`);
+    if((c.type==='latch'||c.type==='relay')&&!!L.held[c.id]!==!!snap.held[c.id])lines.push(`${nm(c)} ${L.held[c.id]?'latched (holding)':'dropped'}`);
+    if(vent[c.id]>.05)lines.push(`${nm(c)} vented ${IW.fmt(vent[c.id])} mana`);
+    if(c.type==='module'){const on=(L.inRate[c.id]||0)>1e-4&&!L.starved[c.id];const mn=`<b>${RF[c.id]}</b> ${esc(pv(c))}`;
+      if(on!==snap.modOn[c.id])lines.push(`${mn} ${on?'switched on':(L.starved[c.id]?'starved':'switched off')}`);
+      const ra=snap.runT[c.id]||0,rb=(L.runT||{})[c.id]||0,casts=x=>x>0?Math.ceil(x/x0-1e-9):0;let x0=6;
+      const done=[];for(const it of (L.items&&L.items[c.id])||[])if(it.every){x0=it.every;const d=casts(rb)-casts(ra);if(d>0)done.push(esc(it.label.replace(/^Cast Clock: /,'').replace(/ every .*$/,''))+(d>1?' ×'+d:''))}
+      if(done.length)lines.push(`${mn} cast: ${done.join(', ')}`)}
+  }
+  S.roundSnap=Object.assign(takeSnap(),{live:L});
+  const spent=spentSince(snap.used);
+  (S.roundLog=S.roundLog||[]).unshift({n:roundOf(L.t),t:L.t,lines,spent});S.roundLog.length=Math.min(S.roundLog.length,10);
+  liveBar();liveRefresh();renderLivePanel()}
+function liveFire(i){const f=S.an.fns[i];const r=S.live.fire(f.id,library());if(!r)return;
+  (S.liveLog=S.liveLog||[]).unshift({t:S.live.t,name:f.name+heldTxt(),res:r.results.map(x=>x.ok?{ok:true,txt:x.title+(x.outcome?' — '+x.outcome.msg:'')}:{ok:false,txt:x.fail})});S.liveLog.length=Math.min(S.liveLog.length,8);
+  S.liveFire=r.run?{run:r.run,until:Date.now()+1400}:null;toastFn(f,r.results);S.firing=true;renderBoard();renderLivePanel();setTimeout(()=>{S.firing=false;renderBoard()},1450)}
+function renderLivePanel(){const slot=$('#liveslot');if(!slot)return;if(!S.live){slot.innerHTML='';return}
+  const L=S.live,RF=liveRefs();let h=`<div class="livebox"><div class="small"><b style="color:#bff6ff">Live · Round ${roundOf(L.t)} · ${clock(L.t)}</b> <span class="muted">${S.running?'running at '+$('#lspeed').selectedOptions[0].textContent:'paused'}. Press Fire to use whatever charge is there; ⏭ +1 round runs the next 6 seconds and pauses.</span></div>`;
+  for(const c of LC()){const capM=L.capacity(c);if(!capM)continue;const st=L.store[c.id]||0;const eta=L.eta(c.id);
+    const lt=c.type==='ccell'?((L.store[c.id]||0)>=L.capacity(c)-1e-6?'charged':'empty'):c.type==='slot'?(()=>{const pp=Object.assign(IW.defParams('slot'),c.params||{});return `${Math.floor(st/(pp.size*IW.MANA_PER_SP)+1e-9)} of ${pp.max} charges`})():c.type==='core'?`${IW.fmt(st/IW.MANA_PER_SP)} SP left`:eta===0?'full':eta===Infinity?(st>0?'not charging':'empty, no supply'):`full in ${IW.dur(eta)}`;
+    h+=`<div class="lrow"><b>${RF[c.id]}</b><span style="min-width:96px">${esc(IW.COMP[c.type].name)}</span><span class="bar"><i style="width:${Math.min(100,st/capM*100)}%"></i></span><span class="lt">${Math.round(st)}/${capM} · ${lt}</span></div>`}
+  const hot=S.board.comps.filter(c=>(L.heat[c.id]||0)>0.5||L.cracked[c.id]);
+  for(const c of hot){const hv=L.heat[c.id]||0,rate=(L.hotRate[c.id]||0)-(c.type==='bleed'?IW.DISSIPATE:0)-((L.cooledBy&&L.cooledBy[c.id])||0);
+    const lt=L.cracked[c.id]?'CRACKED':rate>1e-3?`+${IW.fmt(rate)}/s · cracks in ${IW.dur((IW.CRACK_AT-hv)/rate)}`:'holding steady';
+    h+=`<div class="lrow"><b style="color:#ff8f87">${RF[c.id]}</b><span style="min-width:96px">${esc(IW.COMP[c.type].name)} heat</span><span class="bar h"><i style="width:${Math.min(100,hv/IW.CRACK_AT*100)}%"></i></span><span class="lt" style="color:${L.cracked[c.id]?'var(--bad)':'var(--warn)'}">${lt}</span></div>`}
+  for(const c of LC())if((c.type==='module'||c.type==='clock')&&L.rate&&L.rate[c.id]!=null){const on=(L.inRate[c.id]||0)>1e-4;h+=`<div class="lrow"><b>${RF[c.id]}</b><span style="min-width:96px">${esc(c.type==='module'?pv(c):'Cast Clock')}</span><span style="color:${L.starved[c.id]&&on?'var(--bad)':on?'var(--good)':'var(--dim)'}">${on?(L.starved[c.id]?`starved: getting ${IW.fmt(L.inRate[c.id])} of ${IW.fmt(L.rate[c.id])} mana/s`:`running · ${L.rate[c.id]<0.1?L.rate[c.id].toFixed(3):IW.fmt(L.rate[c.id])} mana/s${c.type==='clock'?(()=>{const iv=+(c.params||{}).interval||6,ph=(L.phase&&L.phase[c.id])||0;return ` · cast ×${(L.fires&&L.fires[c.id])||0}, next ${iv-ph<1?'<1 s':IW.dur(Math.ceil(iv-ph))}`})():''}`):'unpowered'}</span></div>`}
+  for(const c of LC())if(c.type==='relay')h+=`<div class="lrow"><b>${RF[c.id]}</b><span style="min-width:96px">Switch Relay</span><span>${L.held[c.id]?'<span style="color:var(--good)">closed · suit running</span>':'<span class="muted">open: press Ignition</span>'}</span></div>`;
+  for(const c of LC())if(c.type==='latch'){const up=L.up&&L.up[c.id]!=null?L.up[c.id]:+(c.params||{}).upkeep||0;const spn=L.spellOf&&L.spellOf[c.id]?IW.SPELLS[L.spellOf[c.id]].name+' · ':'';const st=L.held[c.id]?`<span style="color:var(--good)">held · ${esc(spn)}paying ${IW.fmt(up)} mana/s</span>`:L.dropped[c.id]!=null?`<span style="color:var(--bad)">dropped at ${clock(L.dropped[c.id])}: the power couldn't pay ${IW.fmt(up)} mana/s</span>`:(L.autoHold&&L.autoHold[c.id]?`<span class="muted">waiting for ${IW.fmt(up)} mana/s on its power pin</span>`:'<span class="muted">released (press its set trigger to latch it)</span>');h+=`<div class="lrow"><b>${RF[c.id]}</b><span style="min-width:96px">Concentration</span><span>${st}</span></div>`}
+  for(const c of LC())if(c.type==='bleed'&&(L.vent[c.id]||0)>1e-4)h+=`<div class="lrow"><b>${RF[c.id]}</b><span class="muted">venting ${IW.fmt(L.vent[c.id])} mana/s safely</span></div>`;
+  if((S.roundLog||[]).length){h+=`<div class="rounds"><div class="small"><b>Rounds</b> <span class="muted">(newest first)</span></div><div class="small" style="margin:2px 0 4px">Total since the run started: ${spentHTML(spentSince(null)).replace(/^<div class="rl rsp">SP spent: /,'').replace(/<\/div>$/,'')}</div>`;for(const r of S.roundLog){const tot=r.spent?r.spent.imp+r.spent.wielder:0;const open=S.openRounds&&S.openRounds.has(r.t);
+    h+=`<details class="rnd" data-rnd="${r.t}"${open?' open':''}><summary class="rh">Round ${r.n} <span class="muted mono">${clock(r.t-6)}–${clock(r.t)}</span><span class="rsum">${r.spent?(Math.round(tot*100)/100)+' SP':''}${r.lines.length?` · ${r.lines.length} event${r.lines.length===1?'':'s'}`:' · no change'}</span></summary>${r.spent?spentHTML(r.spent):''}${r.lines.length?r.lines.map(l=>`<div class="rl">${l}</div>`).join(''):'<div class="rl muted">Nothing changed.</div>'}</details>`}h+='</div>'}
+  const pend=(S.roundLog||[]).length?(S.liveLog||[]).filter(g=>S.roundSnap&&g.t>=S.roundSnap.t-1e-9):(S.liveLog||[]);
+  if((S.roundLog||[]).length&&(pend.length||(S.roundSnap&&spentSince(S.roundSnap.used).imp+spentSince(S.roundSnap.used).wielder>0.005)))h+=`<div class="small" style="margin-top:6px"><b>This round so far</b></div>${S.roundSnap?spentHTML(spentSince(S.roundSnap.used)):''}`;
+  for(const g of pend)h+=`<div class="lg"><span class="mono">${clock(g.t)}</span> <b>${esc(g.name)}</b>: ${g.res.map(x=>`<span style="color:${x.ok?'var(--good)':'var(--bad)'}">${esc(x.txt)}</span>`).join('; ')}</div>`;
+  slot.innerHTML=h+'</div>'}
+// ---------------------------------------------------------------- print view
+function printView(){const keep={view:S.view,debug:S.debug,sel:S.sel,lf:S.liveFire,live:S.live,pend:S.pend,zoom:S.zoom};
+  S.view=null;S.debug=null;S.sel=null;keep.group=S.group;S.group=[];S.liveFire=null;S.live=null;S.pend=null;S.zoom=1;renderBoard();
+  const svg=$('#svg').cloneNode(true);Object.assign(S,{view:keep.view,debug:keep.debug,sel:keep.sel,group:keep.group||[],liveFire:keep.lf,live:keep.live,pend:keep.pend,zoom:keep.zoom});renderBoard();
+  const RT=routes();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
+  for(const c of S.board.comps){add(c.x*G,c.y*G-14);add(c.x*G+cw(c)*G,c.y*G+ch(c)*G+22)}for(const k in RT)for(const v of RT[k].V)add(v[0],v[1]);
+  if(x0>x1){x0=0;y0=0;x1=400;y1=200}const m=36;svg.setAttribute('viewBox',`${x0-m} ${y0-m} ${x1-x0+2*m} ${y1-y0+2*m+18}`);svg.removeAttribute('width');svg.removeAttribute('height');svg.removeAttribute('id');
+  svg.querySelectorAll('rect[rx="18"],rect[rx="12"]').forEach(r=>{r.setAttribute('x',x0-m+2);r.setAttribute('y',y0-m+2);r.setAttribute('width',x1-x0+2*m-4);r.setAttribute('height',y1-y0+2*m+14)});
+  svg.querySelectorAll('circle[r="7"],[data-press]').forEach(c=>c.remove());const sk=svg.querySelector('text.silk');if(sk){sk.setAttribute('x',x0-m+14);sk.setAttribute('y',y1+m+6)}
+  $('#pboard').innerHTML='';$('#pboard').appendChild(svg);
+  $('#ptitle').textContent=S.board.name||'Implement';$('#psub').textContent=`Magic implement schematic · ${S.board.comps.length} parts · ${S.board.wires.length} wires · parts ≈ ${S.an.gp.toLocaleString()} gp`+(S.an.running&&S.an.running.total?` · running cost ${IW.fmt(S.an.running.total)} mana/s`:'')+` · 1 SP = ${IW.MANA_PER_SP} mana`;
+  const RF=refs();let parts='<div><h3>Parts</h3><table>'+S.board.comps.slice().sort((a,b)=>RF[a.id].localeCompare(RF[b.id],undefined,{numeric:true})).map(c=>`<tr><td>${RF[c.id]}</td><td>${esc(IW.COMP[c.type].name)}</td><td class="muted">${esc(pv(c))}</td><td class="muted" style="text-align:right">${IW.partGp(c,library()).toLocaleString()} gp</td></tr>`).join('')+`<tr class="total"><td>TOTAL</td><td>${S.board.comps.length} parts</td><td></td><td style="text-align:right">${S.an.gp.toLocaleString()} gp</td></tr>`+'</table></div>';
+  let fx='<div><h3>Functions</h3><table>';for(const f of S.an.fns)for(const r of f.results)fx+=`<tr><td>${esc(f.name)}</td><td>${r.ok?esc(r.title):'<span style="color:var(--bad)">'+esc(r.fail)+'</span>'}${r.perUse?`<div class="muted">${IW.fmt(r.perUse)} SP per use · ${esc(r.uses.txt)}</div>`:''}</td></tr>`;fx+='</table></div>';
+  $('#pmeta').innerHTML=parts+fx+(S.board.lore?`<div><h3>Notes</h3><div class="small">${esc(S.board.lore)}</div></div>`:'');$('#print').hidden=false}
+// ---------------------------------------------------------------- PNG export (from the print view)
+function inlineStyles(src,dst){const props=['fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','opacity','font-family','font-size','font-weight','font-style','letter-spacing','text-anchor','paint-order','color'];
+  const a=[src,...src.querySelectorAll('*')],b=[dst,...dst.querySelectorAll('*')];
+  for(let i=0;i<a.length&&i<b.length;i++){const cs=getComputedStyle(a[i]);let st='';for(const p of props){const v=cs.getPropertyValue(p);if(v&&!/url\(/.test(v))st+=`${p}:${v};`}b[i].setAttribute('style',st+(b[i].getAttribute('style')||''))}}
+function wrapText(ctx,t,max){const w=String(t).split(' '),L=[];let cur='';for(const x of w){const n=cur?cur+' '+x:x;if(ctx.measureText(n).width>max&&cur){L.push(cur);cur=x}else cur=n}if(cur)L.push(cur);return L}
+async function savePNG(){const src=$('#pboard svg');if(!src)return;const btn=$('#ppng');btn.textContent='Rendering…';
+  try{
+    const vb=src.viewBox.baseVal,W=vb.width,H=vb.height,SC=2;
+    const cl=src.cloneNode(true);inlineStyles(src,cl);cl.setAttribute('xmlns','http://www.w3.org/2000/svg');cl.setAttribute('width',W);cl.setAttribute('height',H);
+    const xml=new XMLSerializer().serializeToString(cl);const url=URL.createObjectURL(new Blob([xml],{type:'image/svg+xml;charset=utf-8'}));
+    const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(new Error('render'));img.src=url});
+    const RF=refs(),M=24,LW=Math.max(W,900)+2*M;
+    const meas=document.createElement('canvas').getContext('2d');meas.font='13px system-ui,sans-serif';
+    const parts=S.board.comps.slice().sort((a,b)=>RF[a.id].localeCompare(RF[b.id],undefined,{numeric:true}));
+    const colW=(LW-3*M)/2;const fx=[];for(const f of S.an.fns)for(const r of f.results){const t=r.ok?r.title:r.fail;const sub=r.ok&&r.perUse?`${IW.fmt(r.perUse)} SP per use · ${r.uses.txt}`:'';fx.push({name:f.name,lines:wrapText(meas,t,colW-150),sub:sub?wrapText(meas,sub,colW-150):[],bad:!r.ok})}
+    const fxH=fx.reduce((a,x)=>a+(x.lines.length+x.sub.length)*18+8,0);
+    const listH=Math.max(parts.length*20+30,fxH)+46;const HEAD=74;const LH=HEAD+H+24+listH+M;
+    const cv=document.createElement('canvas');cv.width=LW*SC;cv.height=LH*SC;const ctx=cv.getContext('2d');ctx.scale(SC,SC);
+    ctx.fillStyle='#0b0d10';ctx.fillRect(0,0,LW,LH);
+    ctx.fillStyle='#eef3ee';ctx.font='700 22px ui-monospace,Menlo,Consolas,monospace';ctx.fillText((S.board.name||'Implement').toUpperCase(),M,M+20);
+    ctx.fillStyle='#9aa0a8';ctx.font='13px system-ui,sans-serif';ctx.fillText($('#psub').textContent,M,M+42);
+    ctx.drawImage(img,(LW-W)/2,HEAD,W,H);
+    let y=HEAD+H+24;ctx.fillStyle='#9aa0a8';ctx.font='600 12px system-ui,sans-serif';ctx.fillText('PARTS',M,y+12);ctx.fillText('FUNCTIONS',2*M+colW,y+12);y+=30;
+    let py=y;for(const c of parts){ctx.font='700 12px ui-monospace,Menlo,monospace';ctx.fillStyle='#ffffff';ctx.fillText(RF[c.id],M,py+12);
+      ctx.font='13px system-ui,sans-serif';ctx.fillStyle='#e8e4da';ctx.fillText(IW.COMP[c.type].name,M+50,py+12);ctx.fillStyle='#9aa0a8';{let t=pv(c);const mw=colW*0.58-100;while(t.length>3&&ctx.measureText(t).width>mw)t=t.slice(0,-2);if(t!==pv(c))t=t.slice(0,-1)+'…';ctx.fillText(t,M+50+colW*0.42,py+12)}
+      ctx.textAlign='right';ctx.fillText(IW.partGp(c,library()).toLocaleString()+' gp',M+colW,py+12);ctx.textAlign='left';ctx.strokeStyle='#2d3239';ctx.beginPath();ctx.moveTo(M,py+18);ctx.lineTo(M+colW,py+18);ctx.stroke();py+=20}
+    ctx.strokeStyle='#c9a24e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(M,py+2);ctx.lineTo(M+colW,py+2);ctx.stroke();ctx.lineWidth=1;
+    ctx.font='700 13px ui-monospace,Menlo,monospace';ctx.fillStyle='#ffffff';ctx.fillText('TOTAL',M,py+20);ctx.font='700 13px system-ui,sans-serif';ctx.fillText(`${S.board.comps.length} parts`,M+50,py+20);ctx.textAlign='right';ctx.fillText(S.an.gp.toLocaleString()+' gp',M+colW,py+20);ctx.textAlign='left';
+    let fy=y;const fx0=2*M+colW;ctx.font='700 12px ui-monospace,Menlo,monospace';const NW=Math.min(colW*0.4,Math.max(90,...fx.map(x=>ctx.measureText(x.name).width+16)));for(const x of fx){ctx.font='700 12px ui-monospace,Menlo,monospace';ctx.fillStyle='#ffffff';ctx.fillText(x.name,fx0,fy+12);
+      ctx.font='13px system-ui,sans-serif';ctx.fillStyle=x.bad?'#ff6257':'#e8e4da';for(const l of x.lines){ctx.fillText(l,fx0+NW,fy+12);fy+=18}
+      ctx.fillStyle='#9aa0a8';for(const l of x.sub){ctx.fillText(l,fx0+NW,fy+12);fy+=18}fy+=8}
+    URL.revokeObjectURL(url);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));const name=(S.board.name||'implement').replace(/[^\w\- ]+/g,'').trim()+'.png';
+    const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+    if(dl){try{await dl.save({filename:name,data:blob});btn.textContent='Saved';}catch(err){btn.textContent=err&&err.code==='declined'?'Cancelled':'Could not save'}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);btn.textContent='Saved'}
+  }catch(e){btn.textContent='Could not render'}
+  setTimeout(()=>btn.textContent='Save PNG',1800)}
+// ---------------------------------------------------------------- auto tidy (layered layout)
+function tidy(){
+  const comps=S.board.comps;if(!comps.length)return;commit();
+  const ids=comps.map(c=>c.id),byId=Object.fromEntries(comps.map(c=>[c.id,c]));
+  const W=S.board.wires.filter(w=>byId[w.from[0]]&&byId[w.to[0]]);
+  const outs={},ins={};ids.forEach(i=>{outs[i]=[];ins[i]=[]});W.forEach(w=>{if(w.from[0]!==w.to[0]){outs[w.from[0]].push(w.to[0]);ins[w.to[0]].push(w.from[0])}});
+  // longest-path layering (cycle-safe)
+  const layer={};ids.forEach(i=>layer[i]=0);
+  for(let it=0;it<ids.length;it++){let ch=false;for(const w of W){const a=w.from[0],b=w.to[0];if(a!==b&&layer[b]<layer[a]+1&&layer[a]+1<ids.length){layer[b]=layer[a]+1;ch=true}}if(!ch)break}
+  // pull sources right next to what they feed
+  for(const i of ids)if(!ins[i].length&&outs[i].length){const m=Math.min(...outs[i].map(o=>layer[o]));layer[i]=Math.max(0,m-1)}
+  // weakly connected groups
+  const grp={};let g=0;for(const i of ids){if(grp[i]!=null)continue;const st=[i];grp[i]=g;while(st.length){const u=st.pop();for(const v of outs[u].concat(ins[u]))if(grp[v]==null){grp[v]=g;st.push(v)}}g++}
+  const groups=[...Array(g).keys()].map(k=>ids.filter(i=>grp[i]===k)).sort((a,b)=>b.length-a.length);
+  const maxL=Math.max(...ids.map(i=>layer[i]));const colW=Math.max(5.5,Math.min(7,Math.floor((BW-CW-2)/Math.max(1,maxL)*2)/2));const ROW=5;
+  let top=2;
+  for(const ids2 of groups){
+    const L={};ids2.forEach(i=>(L[layer[i]]=L[layer[i]]||[]).push(i));const keys=Object.keys(L).map(Number).sort((a,b)=>a-b);
+    const pos={};keys.forEach(k=>L[k].forEach((i,n)=>pos[i]=n));
+    const bary=(i,nb)=>{const p=nb.filter(x=>pos[x]!=null);return p.length?p.reduce((a,x)=>a+pos[x],0)/p.length:pos[i]};
+    for(let pass=0;pass<6;pass++){const seq=pass%2?keys.slice().reverse():keys;for(const k of seq){L[k].sort((a,b)=>bary(a,pass%2?outs[a]:ins[a])-bary(b,pass%2?outs[b]:ins[b]));L[k].forEach((i,n)=>pos[i]=n)}}
+    // y: follow predecessors to keep wires straight, never overlapping
+    const y={};let bottom=top;
+    for(const k of keys){let prev=-1e9;for(const i of L[k]){const pr=ins[i].filter(x=>y[x]!=null);let want=pr.length?Math.round(pr.reduce((a,x)=>a+y[x],0)/pr.length):top;
+      if(!pr.length&&k===keys[0])want=Math.max(top,prev);y[i]=Math.max(want,prev,top);prev=y[i]+ch(byId[i])+2;bottom=Math.max(bottom,y[i]+ch(byId[i])-CH)}}
+    // second pass: centre sources on what they feed
+    for(const k of keys.slice().reverse())for(const i of L[k]){if(ins[i].length)continue;const su=outs[i].filter(x=>y[x]!=null);if(!su.length)continue;let want=Math.round(su.reduce((a,x)=>a+y[x],0)/su.length);
+      want=Math.max(top,want);if(!L[k].some(o=>o!==i&&want<y[o]+ch(byId[o])+2&&y[o]<want+ch(byId[i])+2))y[i]=want}
+    const lx={};{let x=1;for(const k of keys){lx[k]=x;x+=Math.max(colW,...L[k].map(i=>cw(byId[i])>CW?cw(byId[i])+2:0))}}
+    // a column that runs off the bottom of the board wraps into an extra column beside it
+    {const shift={};for(const k of keys){let wrap=0;for(const i of L[k]){const c=byId[i];if(y[i]+ch(c)>BH){wrap=Math.max(wrap,cw(c)+2);}}if(wrap)for(const k2 of keys)if(k2>k)shift[k2]=(shift[k2]||0)+wrap}
+      for(const k of keys){let yy=null,extra=0;for(const i of L[k]){const c=byId[i];if(y[i]+ch(c)>BH){if(yy==null){yy=top;extra=Math.max(...L[k].map(j=>cw(byId[j])))+2}y[i]=yy;yy+=ch(c)+2;c._wrap=extra}}}
+      for(const i of ids2){const c=byId[i];c.x=Math.min(BW-cw(c),Math.round(lx[layer[i]]+(shift[layer[i]]||0)+(c._wrap||0)));delete c._wrap;c.y=Math.min(BH-ch(c),y[i]);bottom=Math.max(bottom,Math.min(y[i],BH-ch(c)))}}
+    top=bottom+ROW+2;
+  }
+  for(const w of S.board.wires)delete w.pts;
+  S.sel=null;S.group=[];changed();requestAnimationFrame(fit);flashBtn('#btidy','Tidied');
+}
+function renderPart(){
+  const p=$('#p-part');
+  if(S.group.length){const cs=S.group.map(comp).filter(Boolean);const inner=S.board.wires.filter(w=>S.group.includes(w.from[0])&&S.group.includes(w.to[0])).length;
+    const gp=cs.reduce((a,c)=>a+IW.partGp(c,library()),0);
+    p.innerHTML=`<h2>${cs.length} parts selected</h2><div class="small muted">${inner} wire${inner===1?'':'s'} between them · ≈ ${gp.toLocaleString()} gp</div>
+    <div class="small" style="margin-top:8px">Drag any selected part to move the group, or use the arrow keys. Shift-click a part to add or remove it. Ctrl+D duplicates, Delete removes, Esc clears.</div>
+    <div class="row" style="margin-top:12px"><button id="gdup">Duplicate</button><button class="danger" id="gdel">Delete all</button><button id="gclr">Deselect</button></div>
+    <div class="small" style="margin-top:12px">${cs.map(c=>`<div class="glist" data-gone="${c.id}" style="cursor:pointer;padding:2px 0">${esc(IW.COMP[c.type].name)} <span class="muted">${esc(pv(c))}</span></div>`).join('')}</div>`;
+    $('#gdup').onclick=dupSel;$('#gdel').onclick=delSel;$('#gclr').onclick=()=>{S.group=[];renderBoard();renderSide()};
+    p.querySelectorAll('[data-gone]').forEach(d=>d.onclick=()=>{S.group=[];S.sel={t:'c',id:d.dataset.gone};renderBoard();renderSide()});return}
+  if(!S.sel){p.innerHTML=`<h3 style="margin-top:4px">Notes</h3><textarea id="lore" rows="3" placeholder="Description, history or notes for this implement (shown in Print view)">${esc(S.board.lore||'')}</textarea>`+guide();
+    $('#lore').oninput=e=>{S.board.lore=e.target.value;persist()};return}
+  if(S.sel.t==='w'){const w=S.board.wires.find(x=>x.id===S.sel.id);if(!w){p.innerHTML=guide();return}
+    const a=comp(w.from[0]),b=comp(w.to[0]);
+    p.innerHTML=`<h2>Wire</h2><div class="small muted">${esc(IW.COMP[a.type].name)} (${w.from[1]}) → ${esc(IW.COMP[b.type].name)} (${w.to[1]})</div>
+    <div class="small" style="margin-top:8px">${w.pts&&w.pts.length?`Hand-drawn with ${w.pts.length} bend point${w.pts.length>1?'s':''}.`:'Routed automatically around parts and other wires.'} Drag the round handles to reshape it. Double-click or double-tap the wire to add a bend; double-click a handle to remove it.</div>
+    <div class="row" style="margin-top:12px">${w.pts&&w.pts.length?'<button id="pauto">Auto-route</button>':''}<button class="danger" id="pdel">Delete wire</button></div>`;
+    $('#pdel').onclick=delSel;if($('#pauto'))$('#pauto').onclick=()=>{commit();delete w.pts;changed()};return}
+  const c=comp(S.sel.id);if(!c){p.innerHTML=guide();return}
+  const d=IW.COMP[c.type],prm=Object.assign(IW.defParams(c.type),c.params||{});
+  let h=`<div class="chips"><span class="chip" style="border-color:${IW.CAT_COLOR[d.cat]}">${d.cat}</span><span class="chip">≈ ${IW.partGp(c,library()).toLocaleString()} gp${c.type==='module'?' incl. parts inside':''}</span>${d.draw?`<span class="chip">draws ${d.draw} SP</span>`:''}${d.adj?`<span class="chip">${d.adj>0?'+':''}${d.adj} SP spell cost</span>`:''}</div>
+  <h2>${esc(d.name)}</h2><div class="bigsym">${IW_SYM(c.type,160,96)}</div><div class="small">${esc(d.desc)}</div>`;
+  const ps=d.params||{};if(Object.keys(ps).length)h+='<h3>Settings</h3>';
+  for(const k in ps){const q=ps[k];if(q.showIf&&!q.showIf[1].includes(String(prm[q.showIf[0]])))continue;h+=`<div class="row"><label>${esc(q.label)}</label>`;
+    if(q.type==='board'){const opts=library().filter(b=>b!==S.board&&b.key!==S.board.key&&b.comps.some(x=>x.type==='modin'));
+      h+=`<select data-p="${k}"><option value="">Choose a module board…</option>${opts.map(b=>`<option value="${esc(b.key||b.name)}"${(b.key||b.name)===prm[k]?' selected':''}>${esc(b.name)}</option>`).join('')}</select>`}
+    else if(q.type==='select')h+=`<select data-p="${k}">${q.opts.map(([v,n])=>`<option value="${esc(v)}"${String(v)===String(prm[k])?' selected':''}>${esc(n)}</option>`).join('')}</select>`;
+    else if(q.type==='number')h+=`<input type="number" data-p="${k}" min="${q.min}" max="${q.max}"${q.step?` step="${q.step}"`:''} value="${prm[k]}">`;
+    else h+=`<input type="text" data-p="${k}" value="${esc(prm[k])}">`;
+    h+='</div>'}
+  if(c.type==='idrune')h+=`<div class="small muted">ID number: <b style="color:var(--text)">${IW.idFor(prm.sig,prm.name)}</b> (generated from the signature, so the same signature always gets the same number)</div>`;
+  if(c.type==='matrix'){const sp=IW.SPELLS[prm.spell];const costs=IW.tierCosts(sp);
+    h+=`<h3>Cost in spell points</h3><div class="small">${costs.map((m,i)=>`${sp.lvl===0?(sp.cscale?['1st','5th','11th','17th'][i]+'-lvl caster':'cantrip'):IW.ORD[sp.lvl+i]}: <b>${m}</b>`).join(' · ')}</div><div class="small muted">1 SP = ${IW.MANA_PER_SP} mana. Before modifiers and part draws. Whatever reaches the emitter decides the level.</div>`}
+  const run=S.view!=null&&S.an&&S.an.fns[S.view]?S.an.fns[S.view].run:null;
+  if(run&&run.status[c.id]&&run.status[c.id].note)h+=`<h3>In the last test</h3><div class="small ${run.status[c.id].state==='fail'?'warn':''}">${esc(run.status[c.id].note)}</div>`;
+  if(run&&run.status[c.id]&&run.status[c.id].warn)h+=`<div class="warn">⚠ ${esc(run.status[c.id].warn)}</div>`;
+  if(c.type==='module'){const RF2=refs();const ins=S.board.wires.filter(w=>w.to[0]===c.id),outs=S.board.wires.filter(w=>w.from[0]===c.id);
+    const nm=id=>{const x=comp(id);if(!x)return'?';const lab=x.type==='module'?pv(x):IW.COMP[x.type].name;return `${RF2[id]} ${lab}`};
+    const it=S.an&&S.an.running?S.an.running.items.find(x=>x.id===c.id):null;
+    h+=`<h3>Connections</h3><div class="small">${ins.length?ins.map(w=>`<div>⟶ <b>${esc(w.to[1])}</b> pin fed by ${esc(nm(w.from[0]))}</div>`).join(''):'<div class="warn">Nothing feeds it</div>'}${outs.map(w=>`<div>out ⟶ ${esc(nm(w.to[0]))} (${esc(w.to[1])} pin)</div>`).join('')||'<div class="muted">out pin not wired</div>'}</div>`;
+    if(it)h+=`<h3>Running cost · ${IW.fmt(it.rate)} mana/s</h3><div class="small">${(it.items||[]).map(x=>`<div>${esc(x.label)} <span class="muted">${x.rate<0.1?x.rate.toFixed(3):IW.fmt(x.rate)} mana/s</span></div>`).join('')||'<span class="muted">Nothing running right now</span>'}</div>`;
+    h+=`<div id="pmodlive">${modLiveHtml(c)}</div>`;
+    h+=`<div class="row"><button id="popenmod" class="primary">Open this module's board</button></div>`}
+  h+=`<div class="row" style="margin-top:14px"><button id="pdup">Duplicate</button><button class="danger" id="pdel">Delete part</button></div>`;
+  p.innerHTML=h;
+  p.querySelectorAll('[data-p]').forEach(inp=>{const k=inp.dataset.p,q=ps[k];
+    const apply=()=>{const v=inp.value;
+      commit();c.params=IW.cleanParams(c.type,Object.assign({},prm,c.params,{[k]:v}));
+      {const P=IW.pinsOf(c);S.board.wires=S.board.wires.filter(w=>!(w.from[0]===c.id&&!P.outs.includes(w.from[1]))&&!(w.to[0]===c.id&&!P.ins.includes(w.to[1])))}
+      if(q.type==='number'&&String(c.params[k])!==inp.value){inp.value=c.params[k];flashHint(`${q.label}: kept to ${c.params[k]} (allowed ${q.min!=null?q.min:0}–${q.max!=null?q.max:'∞'})`)}
+      recompute(q.type==='text')};
+    if(q.type==='text')inp.oninput=apply;else inp.onchange=apply});
+  $('#pdel').onclick=delSel;
+  if($('#popenmod'))$('#popenmod').onclick=()=>{const mb=library().find(x=>x.key===prm.board||x.name===prm.board);if(mb)load(mb,mb.example?'example':'saved')};
+  $('#pdup').onclick=()=>{commit();const n={id:uid('c'),type:c.type,x:Math.min(BW-CW,c.x+1),y:Math.min(BH-CH,c.y+CH+1),params:Object.assign({},c.params)};S.board.comps.push(n);S.sel={t:'c',id:n.id};changed()};
+}
+function guide(){return`<h2>How implements work</h2><div class="small">
+<p class="muted">Select a part to see its settings here. Hover over any part, on the board or in the parts list, for a summary of what it does.</p>
+<h3>Mana and spell points</h3>
+<p>Mana is the unit that flows through a circuit. <b>1 spell point (SP) = ${IW.MANA_PER_SP} mana.</b> Spells cost SP by level: cantrip 0.5, 1st 2, 2nd 3, 3rd 5, 4th 6, 5th 7, 6th 9, 7th 10, 8th 11, 9th 13.</p>
+<h3>Power</h3>
+<p>Most implements are powered by the wielder. A <b>Manual Intake</b> takes the wielder's own SP at the moment of use; set the amount in the bubble above it. A 0.5 SP draw counts as a free, cantrip-level cost.</p>
+<p>An implement can hold only <b>one crystal</b>. The common 0.25 mana/s chip crystal refills storage slowly, and stronger crystals are rare and expensive. A <b>Mana Cell</b> banks mana and feeds it out at its output rate. A <b>Mana Capacitor</b> builds up the mana for one use and releases it all at once. A <b>Monster Core</b> is a battery that does not recharge.</p>
+<h3>Casting</h3>
+<p>Press <b>Spells</b> at the top to add your own spells, with their level, whether they need concentration, duration, range, target, effect and dice. They appear in every Spell Matrix's list marked ★, travel with exported files and shared copies, and work like the built-in spells.</p>
+<p>A <b>Spell Matrix</b> holds nothing, so it must receive the spell's full cost at the moment of casting. A capacitor, Manual Intake, Charge Slot or core delivers its full amount. A cell or crystal on its own only delivers one second of its output, so place a capacitor before the matrix. A <b>Cast Clock</b> gathers each cast over its interval.</p>
+<p>The SP that reaches the spell sets its level, so a larger capacitor casts the same spell at a higher level. A <b>Regulator</b> limits this.</p>
+<p>A Spell Matrix needs a pulse from a Trigger Rune, a Cast Clock or a Concentration Core. A steady line wired straight into it overloads it: nothing is cast, the mana turns to heat, and the matrix eventually cracks.</p>
+<h3>Heat</h3>
+<p>Mana with nowhere to go, such as mana arriving at a full cell or capacitor, turns to heat. Heat only builds up, and a part cracks at ${IW.CRACK_AT} heat. The <b>Bleed Ground</b> is the only part that sheds heat on its own: it passes on what the next parts can take and safely vents the rest. Fit one wherever a crystal can overfill storage. An <b>Active Cooler</b> removes heat from the part it is wired to.</p>
+<h3>Dragon systems and attuned mana</h3>
+<p>A <b>Discharge</b>, <b>Venting</b> or <b>Ignition System</b> multiplies the mana run through it by its quality (Crude ×2, Poor ×4, Normal ×8, Fine ×16, Exquisite ×32) and attunes it as charged, frozen or heated mana. Part of the extra mana turns to heat: 40% for Crude, 30% Poor, 20% Normal, 15% Fine and 10% Exquisite.</p>
+<p>For best results, store <b>plain</b> mana in a Mana Cell before the system and let it convert in bursts: fed from a cell into a capacitor or Charge Slot, a system only runs while that storage refills.</p>
+<h3>Cooling</h3>
+<p>An <b>Active Cooler</b> removes up to the amount of heat per second you set, spending 1 mana for each point of heat; a larger cooler costs more to build. Power it from a line of plain mana and wire its cool pin to the cool pin of the part it cools (the small ❄ input below the main one). Dragon systems, Mana Cells, capacitors and Charge Slots all have a cool pin.</p>
+<p>To share cooling, wire one or more coolers into a <b>Cooling Junction</b> and its outputs to several parts. Set how many inputs and outputs it has. The coolers' capacity is pooled and drawn by whichever parts are hottest; the Board check warns if the pool cannot keep up.</p>
+<p>Attuned mana can be stored and switched like plain mana, but each kind has only one output: charged mana powers a <b>Discharge Rune</b>, frozen mana a <b>Frost Rune</b>, and heated mana a <b>Flame Rune</b>. Wire colours show the kind:<span class="attkey" style="background:#ffe14d"></span>charged<span class="attkey" style="background:#ff6a2b"></span>heated<span class="attkey" style="background:#69b7ff"></span>frozen. Cooling wires are dotted silver.</p>
+<h3>Charges</h3>
+<p>A <b>Charge Cell</b> holds one charge. A pulse fills it when empty and passes on through its overflow pin when full, so a chain of cells fills one after another; if the last cell is full, the extra charge turns to heat. Its full pin sends a signal while it holds a charge. Use Enable Gates and logic to choose which cells an ability spends.</p>
+<p><b>Filling several cells at once strains them.</b> When one activation fills more than one Charge Cell, or a steady line fills several within the same 6 s, each of those cells takes 25 heat for every cell past the first: 2 cells take 25 each, 3 take 50 each, 4 take 75 each. A cell cracks at 180 heat, so wire Active Coolers to the cells' cool pins to fill many at once. Cells filled one activation at a time, such as a chain filled by overflow or one cell per hand, build no extra heat.</p>
+<h3>Logic</h3>
+<p>Circuits have two layers. <b>Power lines</b> carry mana and charges; <b>signal lines</b> (thin and dashed) carry logic and cost nothing. Signals come from <b>Signal Switches</b> (abilities the wielder activates), <b>Finger Runes</b> (held buttons) and the full pin of a <b>Charge Cell</b>. Gates (AND, OR, XOR, NAND, NOR and the Inhibitor) combine signals, and an <b>Enable Gate</b> lets a signal switch a power line on or off. Hover a gate to see its truth table.</p>
+<p>Chain <b>Charge Cells</b> overflow-to-in to build a charge bank that fills in order, then put an Enable Gate after each cell so logic decides which charges an ability spends. On the Test bench, tick the Finger Runes to hold, then fire a function. If nothing happens, the result names the gate that stayed shut, and <b>Step through</b> shows every gate's state.</p>
+<h3>Phials</h3>
+<p>A <b>Phial</b> sets one ability score (14 to 28) while powered and draws mana every second, so it needs a steady line. Phials are extremely expensive. Route Strength, Dexterity and Constitution phials to an <b>Exoskeleton Frame</b>, and Intelligence, Wisdom and Charisma phials to an <b>Inner Emitter</b> set to the wearer.</p>
+<h3>Concentration</h3>
+<p>A <b>Concentration Core</b> holds a concentration spell in place of the wielder. Each output it feeds receives its own instance of the spell. It pays its running cost every second from its power pin and drops the spell if it cannot pay. A pulse on the release pin ends the spell.</p>
+<h3>Modules</h3>
+<p>Build a sub-circuit on its own board and save it. Give it <b>Module Inputs</b> and <b>Module Outputs</b> set to named ports (power or signal), then place a <b>Module Chip</b> on another board and choose that board: the chip gets one pin per port, and its parts run as part of the circuit, so its Charge Cells, Trigger Runes and Finger Runes all work. Give each chip a label, such as Left and Right, to tell their controls apart on the Test bench. The same module board can be used by several chips, so a fix to it updates them all. Modules with only the classic in, link and out pins run as a sealed unit. Crystals do not work inside a module: power it through a power port from the implement it sits in. The Test bench adds every Cast Clock, Concentration Core and module into one running cost.</p>
+<h3>Testing</h3>
+<p>Each Trigger Rune is one function of the implement; anything powered without a trigger is passive. Press the small ▶ on a Trigger Rune, or use the Test bench, to fire a function. The <b>Board check</b> lists anything that will fail.</p>
+<p>Press <b>▶ Live</b> to run the implement in real time: storage fills, wires show the flow, and overheating parts glow red. <b>⏭ +1 round</b> runs exactly one 6-second round, then pauses and logs what happened, so you can follow the implement turn by turn.</p>
+<h3>Editing the board</h3>
+<p><b>Wiring:</b> drag from a gold pin and release on or near another pin; compatible pins light up and the nearest one snaps on. Alternatively, tap a pin, tap the board to place bends, then tap the other pin. Select a wire to drag its handles; double-click to add or remove a bend. An output pin can feed several parts, but each <b>input pin takes one wire</b>: join lines with a Merge first. Logic parts (gates, Trigger Runes, Enable Gates, latches and relays) are the exception and can gather several lines on one pin.</p>
+<p><b>Selecting:</b> drag across empty board to select several parts, and hold <kbd>Shift</kbd> to add to the selection. <kbd>Shift</kbd>-click or <kbd>Ctrl</kbd>-click a part to add or remove it. Drag any selected part to move the group, or nudge it with the arrow keys.</p>
+<p><b>Navigating:</b> right-drag, middle-drag, or hold <kbd>Space</kbd> and drag to pan. <kbd>Ctrl</kbd> and the scroll wheel, or a trackpad pinch, zooms. On a phone, pinch to zoom and swipe the empty board to scroll.</p>
+<p><b>Tidy up</b> lays the parts out in flow order and reroutes every wire. Undo reverses it.</p>
+<p class="muted">Shortcuts: <kbd>Del</kbd> deletes the selection, <kbd>Ctrl</kbd>+<kbd>A</kbd> selects everything, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates, the arrow keys nudge, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, and <kbd>Esc</kbd> cancels.</p></div>`}
+
+
+// ---------------------------------------------------------------- library
+function renderLib(){const s=$('#libsel');
+  if(WEB){const opt=(b,i)=>`<option value="s${i}">${esc(b.name)}</option>`;const idx=saved.map((b,i)=>[b,i]).sort((a,b)=>String(a[0].name).localeCompare(String(b[0].name)));const pre=idx.filter(([b])=>b.preset),mine=idx.filter(([b])=>!b.preset);
+    s.innerHTML=`<option value="">Open…</option>`+(pre.length?`<optgroup label="Presets">${pre.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(mine.length?`<optgroup label="My implements">${mine.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(!saved.length?`<option value="" disabled>${GH.cfg?'Your library is empty':'Connect your library to see presets'}</option>`:'');s.value='';$('#bname').value=S.board.name||'';return}
+  s.innerHTML=`<option value="">Open…</option><optgroup label="${PACK?'Implements':'Examples'}">${EX.map((b,i)=>`<option value="e${i}">${esc(b.name)}</option>`).join('')}</optgroup>`+
+   (saved.length?`<optgroup label="My implements">${saved.map((b,i)=>`<option value="s${i}">${esc(b.name)}</option>`).join('')}</optgroup>`:'');
+  s.value='';$('#bname').value=S.board.name||'';}
+$('#libsel').onchange=e=>{const v=e.target.value;if(!v)return;if(v[0]==='e')load(EX[+v.slice(1)],'example');else load(saved[+v.slice(1)],'saved')};
+$('#bname').oninput=e=>{S.board.name=e.target.value;persist();renderBoard()};
+$('#bnew').onclick=()=>load({name:'New implement',lore:'',comps:[],wires:[]},'new');
+$('#bsave').onclick=()=>{const b=cloneB(S.board);b.updated=new Date().toISOString();const i=saved.findIndex(x=>x.key===b.key);if(i>=0)saved[i]=b;else saved.push(b);const ok=store.set('iw.saved',saved);S.src='saved';renderLib();flashBtn('#bsave',ok?'Saved':'Storage full!')};
+$('#bdel').onclick=()=>{const i=saved.findIndex(x=>x.key===S.board.key);if(i<0){flashBtn('#bdel','Not saved');return}
+  if(!confirm(`Delete "${saved[i].name}" from ${saved[i].preset?'your presets':'My implements'}?${WEB&&GH.cfg?' It is removed from your GitHub library too.':''}`))return;saved.splice(i,1);store.set('iw.saved',saved);renderLib();flashBtn('#bdel','Deleted')};
+$('#bundo').onclick=undo;
+$('#lrun').onclick=liveToggle;$('#lround').onclick=liveRound;$('#lreset').onclick=liveReset;$('#lspeed').onchange=e=>{S.speed=+e.target.value;renderLivePanel()};S.speed=60;
+$('#bprint').onclick=printView;$('#btidy').onclick=tidy;$('#ppng').onclick=savePNG;$('#pclose').onclick=()=>{$('#print').hidden=true};$('#pdo').onclick=()=>window.print();
+$('#bexp').onclick=async()=>{const b=cloneB(S.board);{const used=spellsUsed([S.board].concat(modDeps([S.board],library())));if(used.length)b.spells=used}const name=(b.name||'implement').replace(/[^\w\- ]+/g,'').trim()+'.json';const json=JSON.stringify(b,null,1);
+  try{const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+    if(dl){await dl.save({filename:name,data:json});return}}catch(err){flashBtn('#bexp','Cancelled');return}
+  const blob=new Blob([json],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#bimp').onclick=()=>$('#fimp').click();
+$('#fimp').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>5e6){alert('That file is too big to be an implement export.');e.target.value='';return}
+  f.text().then(t=>{let b;try{b=JSON.parse(t)}catch(err){alert('That file is not an implement export (it isn\'t valid JSON).');return}
+    if(!b||typeof b!=='object'||!Array.isArray(b.comps)){alert('That file is not an implement export (it has no parts list).');return}
+    const addedSp=mergeSpells(b.spells);delete b.spells;
+    const nc=b.comps.length,nw=Array.isArray(b.wires)?b.wires.length:0;const cb=migrate(JSON.parse(JSON.stringify(b)));cb.key=uid('b');
+    const lostC=nc-cb.comps.length,lostW=nw-cb.wires.length;load(cb,'import');if(addedSp)flashHint(`Added ${addedSp} custom spell${addedSp===1?'':'s'} from the file.`);
+    if(lostC||lostW)flashHint(`Imported, but ${[lostC?`${lostC} unknown or broken part${lostC>1?'s':''}`:'',lostW?`${lostW} broken wire${lostW>1?'s':''}`:''].filter(Boolean).join(' and ')} had to be left out.`)}).catch(()=>alert('Could not read that file.'));e.target.value=''};
+function flashBtn(sel,txt){const b=$(sel),o=b.textContent;b.textContent=txt;setTimeout(()=>b.textContent=o,1200)}
+
+// ---------------------------------------------------------------- zoom
+function setZoom(z){S.zoom=Math.max(.35,Math.min(2.5,z));renderBoard()}
+function zoomAt(z,cx,cy){const st=$('#stage'),svg=$('#svg');const r=st.getBoundingClientRect();const pt=toSvg({clientX:cx,clientY:cy});
+  setZoom(z);const top=svg.offsetTop;st.scrollLeft=(pt.x+20)*S.zoom-(cx-r.left);st.scrollTop=top+(pt.y+20)*S.zoom-(cy-r.top)}
+$('#stage').addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();zoomAt(S.zoom*Math.exp(-e.deltaY*0.0022),e.clientX,e.clientY)},{passive:false});
+$('#stage').addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
+$('#vclr').onclick=()=>{stopPlay();S.debug=null;S.view=null;S.firing=false;renderBoard();renderTest();renderPart()};
+$('#zin').onclick=()=>setZoom(S.zoom*1.2);$('#zout').onclick=()=>setZoom(S.zoom/1.2);$('#zfit').onclick=fit;
+// two-finger pinch zoom on touch screens (pointer events, so redraws under the fingers don't break the gesture)
+(()=>{const T=new Map();let P=null,raf=0;const st=()=>$('#stage');
+  const pts=()=>[...T.values()].slice(0,2),dist=t=>Math.hypot(t[0].x-t[1].x,t[0].y-t[1].y),mid=t=>({x:(t[0].x+t[1].x)/2,y:(t[0].y+t[1].y)/2});
+  window.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const s=st();if(!s||!s.contains(e.target)||$('#stagebar').contains(e.target))return;
+    T.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(T.size===2&&!P){e.stopPropagation();e.preventDefault();
+      if(drag&&drag.kind==='move'&&drag.moved){drag.ids.forEach((id,k)=>{const c=comp(id);if(c){c.x=drag.orig[k][0];c.y=drag.orig[k][1]}});drag.wp.forEach(({w,o})=>w.pts=o)}
+      drag=null;closeBubble(true);const t=pts(),r=s.getBoundingClientRect(),m=mid(t);
+      P={d0:Math.max(10,dist(t)),z0:S.zoom,ox:s.scrollLeft+m.x-r.left,oy:s.scrollTop+m.y-r.top,mx:m.x-r.left,my:m.y-r.top,t};
+      renderBoard();const svg=svgEl();svg.style.transformOrigin=`${P.ox}px ${P.oy}px`;svg.style.willChange='transform'}
+    else if(P)e.stopPropagation()},true);
+  window.addEventListener('pointermove',e=>{if(!T.has(e.pointerId))return;T.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!P)return;e.stopPropagation();P.t=pts();
+    if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(!P)return;const k=Math.max(.35,Math.min(2.5,P.z0*dist(P.t)/P.d0))/P.z0,r=st().getBoundingClientRect(),m=mid(P.t);
+      svgEl().style.transform=`translate(${(m.x-r.left)-P.mx}px,${(m.y-r.top)-P.my}px) scale(${k})`})},true);
+  const up=e=>{if(!T.has(e.pointerId))return;T.delete(e.pointerId);if(!P)return;e.stopPropagation();if(T.size>=2)return;
+    const p=P;P=null;const svg=svgEl();svg.style.transform='';svg.style.willChange='';const s=st(),r=s.getBoundingClientRect(),m=mid(p.t);
+    setZoom(Math.max(.35,Math.min(2.5,p.z0*dist(p.t)/p.d0)));s.scrollLeft=p.ox/p.z0*S.zoom-(m.x-r.left);s.scrollTop=p.oy/p.z0*S.zoom-(m.y-r.top);drag=null};
+  window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true)})();
+function fit(){const st=$('#stage');const bs=S.board.comps.length?S.board.comps:[{x:0,y:0}];
+  const maxX=Math.max(...bs.map(c=>c.x+cw(c)))+3,maxY=Math.max(...bs.map(c=>c.y+ch(c)))+3;
+  const z=Math.min((st.clientWidth-10)/((maxX)*G+40),(st.clientHeight-50)/((maxY)*G+40));const lo=window.innerWidth<600?.35:window.innerWidth<900?.5:.72;setZoom(isFinite(z)&&z>0?Math.max(lo,Math.min(1.25,z)):1);st.scrollTo(0,0)}
+
+// ---------------------------------------------------------------- recompute
+function safeAnalyse(){try{return IW.analyse(S.board,S.ctx,library())}catch(err){console.error(err);reportErr(err);
+  return{fns:[],issues:[{msg:'The workbench encountered an internal error while analysing this board ('+(err&&err.message||err)+'). Your board has not been changed. Undo the last change, or report the problem.'}],gp:0,passive:{status:{},costs:[],modules:[],warns:[],sources:{},live:[],log:[]},running:{total:0,items:[],modules:[]}}}}
+function reportErr(err){const h=$('#hint');if(!h)return;S.errUntil=Date.now()+6000;h.textContent='⚠ Something went wrong: '+String(err&&err.message||err).slice(0,120)+'. Your board is safe.';h.className='on';clearTimeout(S.hintT);S.hintT=setTimeout(hint,6000)}
+window.addEventListener('error',e=>reportErr(e.error||e.message));window.addEventListener('unhandledrejection',e=>reportErr(e.reason));
+function recompute(light){if(!light)refreshPorts();S.an=safeAnalyse();if(S.view!=null&&!S.an.fns[S.view])S.view=null;if(S.debug){if(!S.an.fns[S.debug.fn])S.debug=null;else S.debug.step=Math.min(S.debug.step,Math.max(0,S.an.fns[S.debug.fn].run.log.length-1))}persist();renderBoard();renderTest();if(!light)renderPart()}
+function refreshPorts(){const lib=library();let pruned=false;for(const c of S.board.comps)if(c.type==='module'){const sub=lib.find(b=>b&&b!==S.board&&(b.key===(c.params||{}).board||b.name===(c.params||{}).board));if(sub&&IW.isPorted(sub))c.ports=IW.portsOfBoard(sub);else delete c.ports}
+  const ok=w=>{const a=comp(w.from[0]),z=comp(w.to[0]);return a&&z&&IW.pinsOf(a).outs.includes(w.from[1])&&IW.pinsOf(z).ins.includes(w.to[1])};const n=S.board.wires.length;S.board.wires=S.board.wires.filter(ok);return n!==S.board.wires.length}
+function changed(){refreshPorts();liveSync();S.pend=S.pend&&comp(S.pend.cid)?S.pend:null;recompute();hint();$('#bname').value=S.board.name||''}
+
+// ---------------------------------------------------------------- share workbench
+function shareItems(){const out=[],seen=new Set();
+  const add=(b,grp)=>{if(!b||!Array.isArray(b.comps)||seen.has(b.key))return;seen.add(b.key);out.push({b,grp})};
+  const cur=S.board,curSaved=saved.find(x=>x.key===cur.key);
+  saved.forEach(b=>add(b.key===cur.key?cur:b,'My implements'));
+  if(!curSaved&&cur.comps.length&&!EX.some(x=>x.key===cur.key))add(cur,'Open now (not saved)');
+  EX.forEach(b=>add(b,PACK?'Implements':'Examples'));return out}
+function modDeps(boards,all){const keys=new Set(boards.map(b=>b.key)),extra=[];let q=boards.slice();
+  while(q.length){const b=q.pop();for(const c of b.comps||[]){if(c.type!=='module')continue;const k=(c.params||{}).board;if(!k)continue;
+    const sub=all.find(x=>x.key===k||x.name===k);if(sub&&!keys.has(sub.key)){keys.add(sub.key);extra.push(sub);q.push(sub)}}}return extra}
+function shareOpen(){const items=shareItems();S.share=items;
+  $('#stitle').value=TITLE;
+  let html='',g=null;items.forEach((it,i)=>{if(it.grp!==g){g=it.grp;html+=`<h4>${esc(g)}</h4>`}
+    html+=`<label><input type="checkbox" data-i="${i}" checked> ${esc(it.b.name||'Untitled')}</label>`});
+  $('#slist').innerHTML=html||'<div class="small muted">Nothing to include yet.</div>';shareNote();$('#share').hidden=false}
+function shareChosen(){const items=S.share||[];const pick=[...$('#slist').querySelectorAll('input:checked')].map(x=>items[+x.dataset.i].b);
+  const extra=modDeps(pick,items.map(x=>x.b));return{pick,extra,all:pick.concat(extra)}}
+function shareNote(){const {pick,extra}=shareChosen();
+  $('#snote').textContent=`${pick.length} implement${pick.length===1?'':'s'} chosen`+(extra.length?` · ${extra.length} module board${extra.length===1?'':'s'} added because a chosen implement uses ${extra.length===1?'it':'them'}: ${extra.map(b=>b.name).join(', ')}`:'')}
+$('#slist').onchange=shareNote;
+$('#sall').onclick=()=>{$('#slist').querySelectorAll('input').forEach(x=>x.checked=true);shareNote()};
+$('#snone').onclick=()=>{$('#slist').querySelectorAll('input').forEach(x=>x.checked=false);shareNote()};
+$('#scancel').onclick=()=>{$('#share').hidden=true};
+$('#share').onclick=e=>{if(e.target.id==='share')$('#share').hidden=true};
+$('#bshare').onclick=shareOpen;
+// ---------------------------------------------------------------- custom spells dialog
+const SPF=['name','lvl','conc','dur','time','range','target','effect','dn','ds','dtype','save','half','up','desc'];
+function spFill(o){o=o||{};$('#sp_name').value=o.name||'';$('#sp_lvl').value=String(o.lvl!=null?o.lvl:1);$('#sp_conc').checked=!!o.conc;$('#sp_dur').value=String(o.dur||0);$('#sp_time').value=o.time||'action';
+  $('#sp_range').value=o.range||'';$('#sp_target').value=o.target||'';$('#sp_effect').value=o.effect||'none';$('#sp_dn').value=o.dn||1;$('#sp_ds').value=String(o.ds||6);$('#sp_dtype').value=o.dtype||'fire';
+  $('#sp_save').value=o.save||'Dexterity';$('#sp_half').checked=o.half!=null?!!o.half:true;$('#sp_up').value=o.up!=null?o.up:1;$('#sp_desc').value=o.desc||'';S.spEdit=o.id||null;
+  $('#spftitle').textContent=o.id?'Edit '+o.name:'New spell';$('#spmsg').textContent='';spShow()}
+function spShow(){const ef=$('#sp_effect').value,lv=+$('#sp_lvl').value;
+  document.querySelectorAll('.sp_dice').forEach(x=>x.style.display=ef==='none'?'none':'');document.querySelectorAll('.sp_dmg').forEach(x=>x.style.display=['atk','save','auto'].includes(ef)?'':'none');
+  document.querySelectorAll('.sp_save').forEach(x=>x.style.display=ef==='save'?'':'none');document.querySelectorAll('.sp_up').forEach(x=>x.style.display=(ef!=='none'&&lv>0)?'':'none')}
+function spList(){const L=SPELLS_MINE;$('#splist').innerHTML=L.length?L.map(o=>`<div class="spi"><b>${esc(o.name)}</b><span class="muted small">${o.lvl?o.lvl+(['st','nd','rd'][o.lvl-1]||'th')+' level':'cantrip'}</span>${o.conc?'<span class="tag">Concentration</span>':''}<span class="sp"></span><button data-spe="${esc(o.id)}">Edit</button><button data-spd="${esc(o.id)}">Delete</button></div>`).join(''):'<div class="small muted" style="padding:6px 0">No custom spells yet. Fill in the form below to add one.</div>';
+  $('#splist').querySelectorAll('[data-spe]').forEach(b=>b.onclick=()=>spFill(SPELLS_MINE.find(o=>o.id===b.dataset.spe)));
+  $('#splist').querySelectorAll('[data-spd]').forEach(b=>b.onclick=()=>{const o=SPELLS_MINE.find(x=>x.id===b.dataset.spd);if(!o)return;const uses=library().filter(bd=>bd.comps.some(c=>c.type==='matrix'&&c.params&&c.params.spell===o.id)).map(bd=>bd.name);
+    if(!confirm(`Delete ${o.name}?`+(uses.length?`\n\nIt is engraved in: ${uses.join(', ')}. Those Spell Matrices will switch to Fire Bolt.`:'')))return;saveSpells(SPELLS_MINE.filter(x=>x.id!==o.id));if(S.spEdit===o.id)spFill();spList();spellsChanged()})}
+function spellsChanged(){S.board=migrate(S.board);persist();renderBoard();recompute()}
+$('#bspells').onclick=()=>{$('#sp_dur').innerHTML=IW.DUR_OPTS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');$('#sp_dtype').innerHTML=IW.DTYPES.map(t=>`<option>${t}</option>`).join('');$('#sp_save').innerHTML=IW.SAVES.map(t=>`<option>${t}</option>`).join('');spFill();spList();$('#spells').hidden=false};
+$('#sp_effect').onchange=spShow;$('#sp_lvl').onchange=spShow;
+$('#spnew').onclick=()=>spFill();
+$('#spclose').onclick=()=>{$('#spells').hidden=true};
+$('#spells').onclick=e=>{if(e.target.id==='spells')$('#spells').hidden=true};
+$('#spsave').onclick=()=>{const o={id:S.spEdit||undefined,name:$('#sp_name').value,lvl:+$('#sp_lvl').value,conc:$('#sp_conc').checked,dur:+$('#sp_dur').value,time:$('#sp_time').value,range:$('#sp_range').value,target:$('#sp_target').value,
+    effect:$('#sp_effect').value,dn:+$('#sp_dn').value,ds:+$('#sp_ds').value,dtype:$('#sp_dtype').value,save:$('#sp_save').value,half:$('#sp_half').checked,up:+$('#sp_up').value,desc:$('#sp_desc').value};
+  const c=IW.cleanSpell(o);if(!c){$('#spmsg').textContent='Give the spell a name.';return}
+  if(!S.spEdit&&IW.SPELLS[c.id]){$('#spmsg').textContent=IW.SPELLS[c.id].custom?'You already have a spell with that name; edit it instead.':'That name is taken by a built-in spell.';return}
+  if(Object.values(IW.SPELLS).some(x=>!x.custom&&x.name.toLowerCase()===c.name.toLowerCase())){$('#spmsg').textContent='That name is taken by a built-in spell.';return}
+  if(o.conc&&!o.dur){$('#spmsg').textContent='A concentration spell needs a duration.';return}
+  const list=SPELLS_MINE.filter(x=>x.id!==c.id);list.push(c);list.sort((a,b)=>a.lvl-b.lvl||a.name.localeCompare(b.name));saveSpells(list);spList();spellsChanged();spFill(SPELLS_MINE.find(x=>x.id===c.id));$('#spmsg').textContent='Saved. It is now in every Spell Matrix\'s list.'};
+function jsonInHtml(v){return JSON.stringify(v).replace(/</g,'\\u003c')}
+$('#sgo').onclick=async()=>{const btn=$('#sgo');const {all}=shareChosen();
+  if(!all.length){btn.textContent='Select at least one implement.';setTimeout(()=>btn.textContent='Download',1400);return}
+  try{const tpl=JSON.parse(document.getElementById('iw-tpl').textContent);
+    const title=($('#stitle').value||'').trim()||'Implement Workbench';
+    const boards=all.map(b=>{const c=cloneB(b);delete c.example;return c});
+    const src=id=>document.getElementById(id).textContent;
+    let html=tpl.replace('/*ENGINE*/',()=>src('iw-engine')).replace('/*EXAMPLES*/',()=>src('iw-examples')).replace('/*SYMBOLS*/',()=>src('iw-symbols'));
+    html=html.replace('/*TPL*/',()=>jsonInHtml(tpl));
+    html=html.replace('<script type="application/json" id="iw-pack">null<\/script>',()=>'<script type="application/json" id="iw-pack">'+jsonInHtml({title,boards,spells:SPELLS_MINE,made:new Date().toISOString()})+'<\/script>');
+    const name=title.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,' ')+'.html';
+    const blob=new Blob([html],{type:'text/html'});
+    const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+    if(dl){try{await dl.save({filename:name,data:blob});btn.textContent='Downloaded'}catch(err){btn.textContent=err&&err.code==='declined'?'Cancelled':'Could not save'}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);btn.textContent='Downloaded'}
+  }catch(e){console.error(e);btn.textContent='Could not build'}
+  setTimeout(()=>btn.textContent='Download',1800)};
+
+
+// ---------------------------------------------------------------- GitHub library (web version only)
+// The web version keeps the library (presets, your implements and custom spells) in this browser and syncs it with a
+// private GitHub repository using a fine-grained key. localStorage holds: iw.gh.cfg {repo, token, branch},
+// iw.gh.base (library as it was at the last sync), iw.gh.sha (its blob sha), iw.gh.last, iw.gh.note.
+const GH={cfg:null,busy:null,again:false,dirty:false,timer:0,last:'',note:'',err:'',applying:false};
+const GH_API=window.__IW_GH_API||'https://api.github.com';
+const ghB64=str=>{const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)};
+const ghUnB64=b64=>new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function ghReq(method,url,body,token){
+  const r=await fetch(GH_API+url,{method,headers:{Authorization:'Bearer '+(token||GH.cfg.token),Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){let msg=(d&&d.message)||('GitHub said '+r.status);
+    if((r.status===403||r.status===429)&&/rate limit/i.test(msg)){const rs=Number(r.headers.get('x-ratelimit-reset'))*1000;msg=`GitHub only allows so many requests an hour, and that's used up for now${rs?`: it tries again after ${new Date(rs).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:''}.`}
+    const er=new Error(msg);er.status=r.status;throw er}
+  return d}
+// library file <-> {"b/<key>": board, "s/<id>": spell}
+function ghFile(){return {kind:'implement-workbench-library',version:1,boards:saved.map(b=>{const c=cloneB(b);return c}),spells:SPELLS_MINE.slice()}}
+function ghDocs(f){const o={};if(f&&Array.isArray(f.boards))for(const b of f.boards)if(b&&b.key)o['b/'+b.key]=b;if(f&&Array.isArray(f.spells))for(const x of f.spells)if(x&&x.id)o['s/'+x.id]=x;return o}
+const ghJ=v=>v===undefined?undefined:JSON.stringify(v);
+function ghSame(a,b){const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(const k of ka)if(!(k in b)||ghJ(a[k])!==ghJ(b[k]))return false;return true}
+function ghMerge(base,local,remote){const out={};let fromRemote=0,clashes=0;
+  for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){const b=ghJ(base[k]),l=ghJ(local[k]),r=ghJ(remote[k]);let pick=l;
+    if(l===r)pick=l;else if(l===b){pick=r;fromRemote++}else if(r===b)pick=l;
+    else{clashes++;const tl=Date.parse((local[k]||{}).updated||''),tr=Date.parse((remote[k]||{}).updated||'');if(tr>tl){pick=r;fromRemote++}}
+    if(pick!==undefined)out[k]=pick===l?local[k]:remote[k]}
+  return {out,fromRemote,clashes}}
+// put merged documents back into this browser's lists, keeping the current order
+function ghApply(docs){GH.applying=true;try{
+  const boards=[];for(const b of saved){const d=docs['b/'+b.key];if(d)boards.push(migrateKeep(d))}
+  for(const k in docs)if(k.startsWith('b/')&&!saved.some(b=>'b/'+b.key===k))boards.push(migrateKeep(docs[k]));
+  saved.splice(0,saved.length,...boards);store.set('iw.saved',saved);
+  const sp=[];for(const k in docs)if(k.startsWith('s/'))sp.push(docs[k]);saveSpells(sp);
+  renderLib();if(S.board)changed();}finally{GH.applying=false}}
+function migrateKeep(b){const c=migrate(JSON.parse(JSON.stringify(b)));c.key=b.key;if(b.preset)c.preset=true;if(b.updated)c.updated=b.updated;return c}
+function ghLocal(){return ghDocs(JSON.parse(JSON.stringify(ghFile())))}
+function ghChanged(){if(!WEB||!GH.cfg||GH.applying)return;GH.dirty=true;ghStatus();clearTimeout(GH.timer);GH.timer=setTimeout(()=>ghSync('after changes'),8000)}
+function ghSync(why){
+  if(!GH.cfg)return Promise.resolve();
+  if(!navigator.onLine){ghStatus();return Promise.resolve()}
+  if(GH.busy){GH.again=true;return GH.busy}
+  GH.busy=ghSyncOnce(why).then(note=>{GH.err='';GH.note=note;GH.last=new Date().toISOString();store.set('iw.gh.last',GH.last);store.set('iw.gh.note',note);return note},
+    e=>{GH.err=e.status===401?'GitHub no longer accepts the key (it may have expired). Sign out and add a new one.':e.message;GH.dirty=true})
+    .then(r=>{GH.busy=null;ghStatus();if(GH.again){GH.again=false;ghSync('again')}return r});
+  ghStatus();return GH.busy}
+async function ghSyncOnce(why,retry){
+  const R='/repos/'+GH.cfg.repo,br=GH.cfg.branch||'main';GH.dirty=false;clearTimeout(GH.timer);
+  let head;try{head=await ghReq('GET',R+'/git/ref/heads/'+br)}catch(e){if(e.status===404||e.status===409)throw new Error('The repository is empty: add a README to it on GitHub first.');throw e}
+  const headSha=head.object.sha,commit=await ghReq('GET',R+'/git/commits/'+headSha);
+  const tree=await ghReq('GET',R+'/git/trees/'+commit.tree.sha+'?recursive=1');
+  const sha=((tree.tree||[]).find(t=>t.type==='blob'&&t.path==='library.json')||{}).sha||'';
+  const baseFile=store.get('iw.gh.base',null);let remote={},had=false;
+  if(sha){had=true;if(baseFile&&sha===store.get('iw.gh.sha',''))remote=ghDocs(baseFile);else{const b=await ghReq('GET',R+'/git/blobs/'+sha);remote=ghDocs(JSON.parse(ghUnB64(b.content)))}}
+  const base=ghDocs(baseFile),local=ghLocal();
+  const {out,fromRemote,clashes}=ghMerge(base,local,remote);
+  if(!ghSame(out,local))ghApply(out);
+  const need=!had||!ghSame(ghLocal(),remote);let newSha=sha;
+  if(need){const up=ghFile();
+    // never send a library that loses something GitHub has that wasn't deleted here on purpose
+    if(had){const u=ghDocs(JSON.parse(JSON.stringify(up))),lost=Object.keys(remote).filter(k=>!(k in u)&&ghJ(remote[k])!==ghJ(base[k]));
+      if(lost.length)throw new Error(`Sync stopped to keep your library safe: it would have removed ${lost.length} thing${lost.length===1?'':'s'} that are on GitHub. Nothing was sent. Reload the page, then sync.`)}
+    const b=await ghReq('POST',R+'/git/blobs',{content:ghB64(JSON.stringify(up,null,1)),encoding:'base64'});newSha=b.sha;
+    const t=await ghReq('POST',R+'/git/trees',{base_tree:commit.tree.sha,tree:[{path:'library.json',mode:'100644',type:'blob',sha:b.sha}]});
+    const c=await ghReq('POST',R+'/git/commits',{message:'Workbench sync ('+why+')',tree:t.sha,parents:[headSha]});
+    try{await ghReq('PATCH',R+'/git/refs/heads/'+br,{sha:c.sha,force:false})}
+    catch(e){if((e.status===422||e.status===409)&&!retry)return ghSyncOnce(why,true);throw e}}
+  store.set('iw.gh.base',ghFile());store.set('iw.gh.sha',newSha);
+  const bits=[];if(fromRemote)bits.push(fromRemote+' change'+(fromRemote===1?'':'s')+' from GitHub');if(need)bits.push('saved to GitHub');
+  if(clashes)bits.push(clashes+' changed in both places (kept the newer edit)');
+  return bits.join(', ')||'already up to date'}
+async function ghConnect(repo,token){
+  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))return 'Write the repository as owner/name.';
+  if(!token)return 'Paste the key from GitHub.';
+  let info;try{info=await ghReq('GET','/repos/'+repo,null,token)}
+  catch(e){return e.status===401?"GitHub didn't accept that key. Check it was copied in full.":e.status===404?"Couldn't find that repository with this key: check the name, and that the key was given access to it.":"Couldn't reach GitHub ("+e.message+")."}
+  if(!info.private)return 'That repository is public, so anyone could read your library. Make it private first.';
+  if(info.permissions&&!info.permissions.push)return "That key can't save to the repository. Give it Contents: Read and write.";
+  GH.cfg={repo,token,branch:info.default_branch||'main'};store.set('iw.gh.cfg',GH.cfg);return ''}
+function ghWhen(){if(!GH.last)return 'not yet';const m=Math.round((Date.now()-Date.parse(GH.last))/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
+function ghStatus(){const b=$('#blib');if(!b)return;b.hidden=!WEB;b.classList.toggle('ok',!!GH.cfg&&!GH.err);b.classList.toggle('err',!!GH.err&&navigator.onLine);
+  b.textContent=!GH.cfg?'Library':GH.busy?'Syncing…':!navigator.onLine?'Library · offline':GH.err?'Library · not synced':GH.dirty?'Library · saving soon':'Library · synced';
+  b.title=!GH.cfg?'Connect your private GitHub library':'Last sync: '+ghWhen()+(GH.note?' ('+GH.note+')':'');if(!$('#ghlib').hidden)ghPanel()}
+function ghPanel(msg){const box=$('#ghbox');
+  if(!GH.cfg){box.innerHTML=`<h2>Your library</h2>
+    <p class="small muted">The presets, your saved implements and your custom spells live in your <b>private</b> GitHub repository. Connect it here to load them and keep this browser in sync. Without it the workbench still works, with only what you save in this browser.</p>
+    ${msg?`<p class="small bad">${esc(msg)}</p>`:''}
+    <label class="small">Repository<input id="ghrepo" type="text" value="InitialGalaxy/Implement-Workbench-Library" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="small">Key<input id="ghtoken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <details class="small"><summary>How to make the key</summary><ol>
+      <li>On github.com open <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
+      <li>Repository access: <b>Only select repositories</b> → your library repository.</li>
+      <li>Permissions: <b>Contents → Read and write</b>. Nothing else.</li>
+      <li>Copy it and paste it above. The same key works on every device.</li></ol></details>
+    <p class="small muted">The key is kept only in this browser and only sent to GitHub.</p>
+    <div class="srow"><span class="sp"></span><button id="ghclose">Close</button><button id="ghgo" class="primary">Connect</button></div>`;
+    const t=$('#ghtoken');if(t)t.onkeydown=ev=>{if(ev.key==='Enter')$('#ghgo').click()}}
+  else box.innerHTML=`<h2>Your library</h2>
+    <p class="small">Synced with <b>${esc(GH.cfg.repo)}</b></p>
+    <p class="small">Last sync: <b>${esc(GH.last?new Date(GH.last).toLocaleString():'not yet')}</b>${GH.busy?' · syncing…':''}${GH.note&&!GH.err?` <span class="muted">(${esc(GH.note)})</span>`:''}</p>
+    ${GH.err?`<p class="small bad">${esc(GH.err)}</p>`:''}${!navigator.onLine?'<p class="small muted">Offline: changes are kept in this browser and sync when you are back online.</p>':''}
+    <p class="small muted">Saving, deleting and changing spells sync a few seconds later, and the library is checked when the page opens, every 5 minutes and when you switch away. If the same implement changed here and elsewhere, the more recent save is kept. Presets are ordinary implements in your library: open one, change it and Save to update the preset everywhere.</p>
+    <div class="srow"><button id="ghout" class="danger">Sign out of this browser</button><span class="sp"></span><button id="ghclose">Close</button><button id="ghsyncnow" class="primary">Sync now</button></div>`;
+  const q=id=>box.querySelector(id);
+  if(q('#ghclose'))q('#ghclose').onclick=()=>{$('#ghlib').hidden=true};
+  if(q('#ghgo'))q('#ghgo').onclick=async()=>{const btn=q('#ghgo');btn.disabled=true;btn.textContent='Connecting…';
+    const err=await ghConnect(q('#ghrepo').value.trim(),q('#ghtoken').value.trim());if(err){ghPanel(err);return}
+    btn.textContent='Loading your library…';await ghSync('first connect');ghPanel();
+    if(!GH.err&&S.board&&!S.board.comps.length&&!S.dirtyBoard){const f=saved.find(b=>b.preset&&/fire bolt/i.test(b.name))||saved.find(b=>b.preset);if(f)load(f,'saved')}};
+  if(q('#ghsyncnow'))q('#ghsyncnow').onclick=()=>ghSync('by hand');
+  if(q('#ghout'))q('#ghout').onclick=()=>{if(!confirm(GH.dirty?"Some changes haven't reached GitHub yet and would be lost. Sign out anyway?":'Remove your library and key from this browser? Everything stays safe on GitHub.'))return;
+    for(const k of ['iw.gh.cfg','iw.gh.base','iw.gh.sha','iw.gh.last','iw.gh.note','iw.saved','iw.spells','iw.cur'])try{localStorage.removeItem(k)}catch(e){}
+    location.reload()}}
+function ghBoot(){
+  GH.cfg=store.get('iw.gh.cfg',null);GH.last=store.get('iw.gh.last','');GH.note=store.get('iw.gh.note','');
+  $('#blib').hidden=false;$('#blib').onclick=()=>{$('#ghlib').hidden=false;ghPanel()};
+  $('#ghlib').addEventListener('click',e=>{if(e.target.id==='ghlib')$('#ghlib').hidden=true});
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  ghStatus();renderLib();
+  if(!GH.cfg){if(!saved.length){$('#ghlib').hidden=false;ghPanel()}return}
+  ghSync('on open');
+  window.addEventListener('online',()=>ghSync('back online'));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&GH.dirty)ghSync('on leave')});
+  setInterval(()=>{if(navigator.onLine&&!GH.busy)ghSync('check')},5*60000)}
+
+// ---------------------------------------------------------------- boot
+renderPalette();
+const cur=store.get('iw.cur',null);
+const bootDefault=()=>{load((WEB?saved.find(b=>b.preset&&/fire bolt/i.test(b.name))||saved.find(b=>b.preset):null)||EX[PACK?0:3]||EX[0]||{name:'New implement',lore:'',comps:[],wires:[]},EX.length?'example':'new');requestAnimationFrame(fit)};
+try{if(cur&&cur.board&&Array.isArray(cur.board.comps)){const k=cur.board.key;S.board=migrate(cur.board);S.board.key=k||uid('b');S.src=cur.src;changed();renderLib();requestAnimationFrame(fit)}else bootDefault()}
+catch(err){console.error(err);try{localStorage.removeItem('iw.cur')}catch(e){}S.undo=[];bootDefault()}
+if(PACK){document.title=TITLE;$('header h1').textContent='⚙ '+TITLE}
+if(WEB)ghBoot();
+{const touch=window.matchMedia&&matchMedia('(pointer:coarse)').matches;const sv=store.get('iw.viewMode',null);S.viewMode=touch?(sv==null?true:!!sv):false;$('#bmode').onclick=()=>setViewMode(!S.viewMode);setViewMode(S.viewMode)}
+hint();
+window.__S=S;
+})();
+</script>
+</body>
+</html>
