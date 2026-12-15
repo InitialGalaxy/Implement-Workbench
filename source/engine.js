@@ -307,8 +307,8 @@ const COMP = {
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
   cooler: { cat: 'Cooling', name: 'Active Cooler', tag: 'COOL', ins: ['in'], outs: ['cool'], gp: 40,
     params: { size: P('Removes up to (heat/s)', 'number', 1, null, { min: 0.5, max: 50, step: 0.5 }) } },
-  cjunction: { cat: 'Cooling', name: 'Cooling Junction', tag: 'C-JCT', ins: ['c1', 'c2', 'c3'], outs: ['o1', 'o2', 'o3', 'o4', 'o5', 'o6'], gp: 30,
-    params: { ins: P('Cooler inputs', 'number', 1, null, { min: 1, max: 3 }), outs: P('Cooling outputs', 'number', 3, null, { min: 1, max: 6 }) } },
+  cjunction: { cat: 'Cooling', name: 'Cooling Junction', tag: 'C-JCT', ins: ['c1', 'c2', 'c3'], outs: ['out'], gp: 30,
+    params: { ins: P('Cooler inputs', 'number', 1, null, { min: 1, max: 3 }) } },
   // ---- modifiers
   touch: { cat: 'Modifier', name: 'Touch Limiter', tag: 'TOUCH', ins: ['in'], outs: ['out'], gp: 4, params: {}, adj: -1 },
   object: { cat: 'Modifier', name: 'Object Targeter', tag: 'OBJ', ins: ['in'], outs: ['out'], gp: 6, adj: -1,
@@ -595,8 +595,8 @@ const INFO = {
   },
   cjunction: {
     short: 'Shares cooling between several parts.',
-    desc: 'Pools the cooling from one or more Active Coolers and shares it between several parts. Set the number of cooler inputs and cooling outputs. Every connected cooler adds its capacity to the pool, and heat is drawn from whichever connected parts need it most. The Board check warns if the pool cannot keep up with the heat of everything connected.',
-    pins: { c1: 'From an Active Cooler.', c2: 'From an Active Cooler.', c3: 'From an Active Cooler.', o1: 'To a part\'s cool pin.', o2: 'To a part\'s cool pin.', o3: 'To a part\'s cool pin.', o4: 'To a part\'s cool pin.', o5: 'To a part\'s cool pin.', o6: 'To a part\'s cool pin.' },
+    desc: 'Pools the cooling from one or more Active Coolers and shares it between several parts. Set the number of cooler inputs (each takes one cooler). Its single output can be wired to as many parts as you like. Every connected cooler adds its capacity to the pool, and heat is drawn from whichever connected parts need it most. The Board check warns if the pool cannot keep up with the heat of everything connected.',
+    pins: { c1: 'From an Active Cooler.', c2: 'From an Active Cooler.', c3: 'From an Active Cooler.', out: 'To the cool pins of the parts it cools; wire it to as many as you need.' },
   },
   // ---------------------------------------------------------------- Modifier
   touch: {
@@ -808,7 +808,7 @@ function gpFor(c) {
     case 'organ': case 'venting': case 'ignition': return QGP[p.quality] || 1200;
     case 'cooler': return Math.round(40 * Math.pow(Math.max(0.5, +p.size || 1), 1.3));
     case 'phial': return PHIAL_GP[+p.score] || 25000;
-    case 'cjunction': return 30 + 10 * ((+p.ins || 1) + (+p.outs || 3));
+    case 'cjunction': return 40 + 10 * (+p.ins || 1);
     case 'latch': return 150;
     default: return d.gp || 0;
   }
@@ -821,7 +821,7 @@ function partGp(c, lib, depth, stack) {
   return g;
 }
 function pinsOf(c) { const d = COMP[c.type]; if (!d) return { ins: [], outs: [] };
-  if (c.type === 'cjunction') { const p = cleanParams('cjunction', c.params); return { ins: d.ins.slice(0, +p.ins), outs: d.outs.slice(0, +p.outs) }; }
+  if (c.type === 'cjunction') { const p = cleanParams('cjunction', c.params); return { ins: d.ins.slice(0, +p.ins), outs: d.outs }; }
   if (c.type === 'module' && c.ports) return { ins: c.ports.ins, outs: c.ports.outs };
   return { ins: d.ins, outs: d.outs }; }
 // cool pins: an Active Cooler's output, every pin on a Cooling Junction, and the cool input of a coolable part
@@ -905,9 +905,10 @@ function cleanBoard(b) {
     comps.push(nc);
   }
   const byId = {}; comps.forEach(c => byId[c.id] = c); const wseen = new Set(), wires = [];
-  for (const w of Array.isArray(b.wires) ? b.wires : []) {
+  for (let w of Array.isArray(b.wires) ? b.wires : []) {
     if (!w || !Array.isArray(w.from) || !Array.isArray(w.to)) continue;
     const a = byId[w.from[0]], z = byId[w.to[0]]; if (!a || !z || a === z) continue;
+    if (a.type === 'cjunction' && /^o[1-6]$/.test(w.from[1])) w = Object.assign({}, w, { from: [w.from[0], 'out'] }); // junctions now have one output
     if (!pinsOf(a).outs.includes(w.from[1]) || !pinsOf(z).ins.includes(w.to[1])) continue;
     const k = w.from.join('|') + '>' + w.to.join('|'); if (wseen.has(k)) continue; wseen.add(k);
     const n = { id: String(w.id != null ? w.id : 'w' + wires.length), from: [a.id, w.from[1]], to: [z.id, w.to[1]] };
@@ -1379,7 +1380,7 @@ function run(board, pressed, ctx, lib) {
         const net = coolNet(id), pool = coolPool(net); st.state = pool > 0 ? 'on' : 'off';
         st.note = net.coolers.length ? `Shares ${fmt(pool)} heat/s of cooling from ${net.coolers.length} cooler${net.coolers.length === 1 ? '' : 's'} between ${net.targets.length} part${net.targets.length === 1 ? '' : 's'}` : 'No Active Cooler feeds this junction';
         if (!net.coolers.length) st.warn = 'Wire an Active Cooler\'s cool pin into one of its inputs';
-        else if (!net.targets.length) st.warn = 'Nothing to cool: wire its outputs to the cool pins of the parts it should cool';
+        else if (!net.targets.length) st.warn = 'Nothing to cool: wire its output to the cool pins of the parts it should cool';
         break;
       }
       case 'attuner': { const s = one('in'); if (!powered(s)) break; const o = clone(s); if (!o.el.includes(p.el)) o.el.push(p.el); out.out = pass(o); break; }
