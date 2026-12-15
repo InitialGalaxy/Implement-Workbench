@@ -136,6 +136,7 @@ const SPELLS = {
     say: r => `Without life essence the rune can only shock: ${r.target} takes ${r.tier + 1}d6 lightning damage. It does not stabilise.` },
 };
 const SPELL_ORDER = Object.keys(SPELLS).filter(k => !SPELLS[k].rune);
+const BUILTIN = Object.assign({}, SPELLS);   // the spells as shipped; edits are layered over these
 // ---- custom spells (added by the user; keys start with "x-")
 const DUR_OPTS = [[0, 'Instantaneous'], [6, '1 round'], [60, '1 minute'], [600, '10 minutes'], [3600, '1 hour'], [28800, '8 hours'], [86400, '24 hours']];
 const DTYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
@@ -146,7 +147,7 @@ function cleanSpell(x) {
   if (!x || typeof x !== 'object') return null;
   const name = txt(x.name, 60, ''); if (!name) return null;
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'spell';
-  const id = /^x-[a-z0-9-]{1,48}$/.test(String(x.id || '')) ? String(x.id) : 'x-' + slug;
+  const id = BUILTIN[x.id] && !BUILTIN[x.id].rune ? String(x.id) : /^x-[a-z0-9-]{1,48}$/.test(String(x.id || '')) ? String(x.id) : 'x-' + slug;
   const effect = ['none', 'atk', 'save', 'auto', 'heal'].includes(x.effect) ? x.effect : 'none';
   const o = { id, name, lvl: int(x.lvl, 0, 9, 1), conc: !!x.conc, dur: DUR_OPTS.some(d => d[0] === +x.dur) ? +x.dur : 0,
     time: ['action', 'bonus action', 'reaction', '1 minute', '10 minutes'].includes(x.time) ? x.time : 'action',
@@ -154,6 +155,7 @@ function cleanSpell(x) {
     save: SAVES.includes(x.save) ? x.save : 'Dexterity', half: !!x.half,
     dn: int(x.dn, 1, 40, 1), ds: [4, 6, 8, 10, 12].includes(+x.ds) ? +x.ds : 6, dtype: DTYPES.includes(x.dtype) ? x.dtype : 'fire',
     up: int(x.up, 0, 10, 0), desc: txt(x.desc, 600, '') };
+  if (typeof x.updated === 'string' && x.updated.length < 40) o.updated = x.updated;
   return o;
 }
 function spellFrom(o) {
@@ -162,7 +164,7 @@ function spellFrom(o) {
   if (o.effect === 'atk' || o.effect === 'save' || o.effect === 'auto') { sp.roll = o.effect; sp.dice = [o.dn, o.ds]; sp.dtype = o.dtype; if (o.effect === 'save') { sp.save = o.save; sp.half = o.half; }
     if (o.lvl === 0) sp.cscale = true; else if (o.up) sp.up = o.up; }
   if (o.effect === 'heal') { sp.heal = [o.dn, o.ds]; if (o.lvl > 0 && o.up) sp.hup = o.up; }
-  if (o.lvl === 0) sp.costs = [0.5, 0.5, 0.5, 0.5].slice(0, sp.cscale ? 4 : 1);
+  if (o.lvl === 0 && !sp.cscale) sp.costs = [0.5];   // damage cantrips scale with SP like the built-in ones (CANTRIP_COSTS)
   const durTxt = o.dur ? ` ${o.conc ? 'Concentration, up to' : 'Lasts'} ${(DUR_OPTS.find(d => d[0] === o.dur) || [0, ''])[1].toLowerCase()}.` : '';
   sp.say = r => { let m = '';
     if (o.effect === 'atk') m = ` Spell attack (${r.atk}); on a hit it deals ${r.dmg} ${r.dtype} damage.`;
@@ -172,15 +174,48 @@ function spellFrom(o) {
     return `${o.desc ? o.desc.replace(/\s*$/, '') + (/[.!?]$/.test(o.desc.trim()) ? '' : '.') + ' ' : ''}Affects ${r.target} (${r.range}).${m}${durTxt}`.replace(/\s+/g, ' ').trim(); };
   return sp;
 }
-// replace every custom spell with the given list; returns the cleaned list
+// the editable form of a spell (a built-in one, or one added by the user)
+function recordOf(id, original) {
+  if (!original && SPELLS[id] && SPELLS[id].custom) return Object.assign({}, SPELLS[id].custom);
+  const sp = BUILTIN[id];
+  if (!sp) return null;
+  const effect = sp.heal ? 'heal' : ['atk', 'save', 'auto'].includes(sp.roll) ? sp.roll : 'none';
+  const dice = sp.heal || sp.dice || [1, 6];
+  return { id, name: sp.name, lvl: sp.lvl, conc: !!sp.conc, dur: DUR_OPTS.some(d => d[0] === sp.dur) ? sp.dur : 0, time: sp.time || 'action', range: sp.range || 'Self', target: sp.target || 'one creature',
+    effect, save: SAVES.includes(sp.save) ? sp.save : 'Dexterity', half: !!sp.half, dn: dice[0] || 1, ds: [4, 6, 8, 10, 12].includes(dice[1]) ? dice[1] : 6, dtype: DTYPES.includes(sp.dtype) ? sp.dtype : 'fire',
+    up: sp.up || sp.hup || 0, desc: '' };
+}
+// a built-in spell with the user's edits on top: wording and special behaviour are kept unless the rules or description change
+function applyEdit(id, o) {
+  const base = BUILTIN[id], d = recordOf(id), sp = Object.assign({}, base, { name: o.name, lvl: o.lvl, range: o.range, target: o.target, time: o.time, custom: o, edited: true });
+  if (o.conc) sp.conc = true; else delete sp.conc;
+  if (o.dur) sp.dur = o.dur; else delete sp.dur;
+  if (o.lvl !== base.lvl) { delete sp.costs; if (o.lvl === 0 && !base.cscale) sp.costs = [0.5]; }
+  const mech = ['effect', 'dn', 'ds', 'dtype', 'save', 'half', 'up'].some(k => o[k] !== d[k]);
+  if (mech || o.desc) { const g = spellFrom(o); for (const k of ['roll', 'dice', 'dtype', 'save', 'half', 'heal', 'up', 'hup', 'cscale', 'scales', 'costs']) delete sp[k];
+    for (const k of ['roll', 'dice', 'dtype', 'save', 'half', 'heal', 'up', 'hup', 'cscale', 'costs']) if (g[k] !== undefined) sp[k] = g[k];
+    if (o.lvl !== base.lvl || mech) { if (g.costs) sp.costs = g.costs; } else if (base.costs) sp.costs = base.costs;
+    // the original wording reads its numbers from the roll, so it stays right while the kind of effect is unchanged
+    if (o.desc || o.effect !== d.effect || !(base.dice || base.heal)) sp.say = g.say; }
+  return sp;
+}
+// apply the user's spell list (edits to built-in spells and spells they added); returns the cleaned list
 function registerSpells(list) {
-  for (const k of Object.keys(SPELLS)) if (k.startsWith('x-')) delete SPELLS[k];
+  for (const k of Object.keys(SPELLS)) if (!BUILTIN[k]) delete SPELLS[k];
+  for (const k of Object.keys(BUILTIN)) SPELLS[k] = BUILTIN[k];
   const out = [], seen = new Set();
-  for (const x of Array.isArray(list) ? list : []) { const o = cleanSpell(x); if (!o || seen.has(o.id) || SPELLS[o.id]) continue; seen.add(o.id); SPELLS[o.id] = spellFrom(o); out.push(o); }
+  for (const x of Array.isArray(list) ? list : []) { const o = cleanSpell(x); if (!o || seen.has(o.id)) continue;
+    if (BUILTIN[o.id]) { seen.add(o.id); SPELLS[o.id] = applyEdit(o.id, o); out.push(o); continue; }
+    if (SPELLS[o.id]) continue; seen.add(o.id); SPELLS[o.id] = spellFrom(o); out.push(o); }
   SPELL_ORDER.length = 0; for (const k of Object.keys(SPELLS)) if (!SPELLS[k].rune) SPELL_ORDER.push(k);
-  const opts = COMP.matrix.params.spell.opts; opts.length = 0; for (const k of SPELL_ORDER) opts.push([k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})${SPELLS[k].custom ? ' ★' : ''}`]);
+  const opts = COMP.matrix.params.spell.opts; opts.length = 0; for (const k of SPELL_ORDER) opts.push([k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`]);
   return out;
 }
+// every spell for the Spells menu: built-in (edited or not) and added
+function spellCatalog() { return SPELL_ORDER.map(id => ({ id, rec: recordOf(id), builtin: !!BUILTIN[id], edited: !!(BUILTIN[id] && SPELLS[id] !== BUILTIN[id]) })); }
+// the built-in wording of a spell, shown when no description of its own is set
+function spellWording(id) { const sp = BUILTIN[id]; if (!sp || !sp.say) return '';
+  try { return sp.say({ target: sp.target, range: sp.range, dtype: sp.dtype, atk: '+5', dc: 'DC 13', dmg: sp.dice ? sp.dice[0] + 'd' + sp.dice[1] : '', heal: sp.heal ? sp.heal[0] + 'd' + sp.heal[1] : '', up: 0, level: sp.lvl || 1, tier: 0, sustain: '', inner: false, network: false, save: sp.save }); } catch (e) { return ''; } }
 const customSpells = () => Object.values(SPELLS).filter(s => s.custom).map(s => s.custom);
 
 function tierCosts(sp) {
@@ -2331,7 +2366,7 @@ function sheetText(board, an) {
   return L.join('\n');
 }
 
-const API = { registerSpells, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);

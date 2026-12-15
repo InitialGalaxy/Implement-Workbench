@@ -129,11 +129,17 @@ h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 #spells .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
 #spells h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
 #spells p{margin:0}#spells .srow{display:flex;align-items:center;gap:6px}#spells .sp{flex:1}
-#splist{border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-height:28vh;overflow:auto}
+#splist{border:1px solid var(--line);border-radius:6px;padding:0 8px;max-height:64vh;overflow:auto;min-height:120px}
+#splist .sph{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:0;padding:9px 2px;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px}
+#splist .sph:hover{background:rgba(255,255,255,.03)}#splist .sph .sp{flex:1}#splist .spr{border-bottom:1px dashed var(--line)}#splist .spr:last-child{border-bottom:0}
+#splist .spr.open{background:rgba(217,164,65,.05)}#splist .spbody{padding:4px 2px 12px}#splist .lv{color:var(--dim);font-size:12px;min-width:64px}#splist .chev{color:var(--dim);transition:transform .15s}#splist .spr.open .chev{transform:rotate(90deg)}
+#splist .builtin{font-size:12px;color:var(--dim);margin:6px 0 0;padding:6px 8px;border-left:2px solid var(--line)}
+#spq{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:inherit;font:inherit}
 #splist .spi{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}#splist .spi:last-child{border-bottom:0}
 #splist .spi .sp{flex:1}#splist .tag{font-size:10.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:#bff6ff}
 .spgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.spgrid label{display:flex;flex-direction:column;gap:3px}.spgrid .wide{grid-column:1/-1}.spgrid label.chk{flex-direction:row;align-items:center;gap:6px;padding-top:16px}
 .spgrid input[type=text],.spgrid input[type=number],.spgrid select,.spgrid textarea{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 7px;color:inherit;font:inherit}
+.spgrid [hidden]{display:none!important}
 @media (max-width:560px){.spgrid{grid-template-columns:1fr}}
 #share .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(520px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px}
 #share h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
@@ -297,7 +303,7 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
 <div id="ghlib" hidden><div class="sbox" id="ghbox"></div></div>
 <div id="share" hidden><div class="sbox">
   <h2>Share workbench</h2>
-  <p class="small muted">Downloads a copy of this workbench as one HTML file, including your custom spells. Whoever you give it to opens it in any browser, with no internet or account, and can test, change and save the implements you include.</p>
+  <p class="small muted">Downloads a copy of this workbench as one HTML file, including your spells and spell changes. Whoever you give it to opens it in any browser, with no internet or account, and can test, change and save the implements you include.</p>
   <label class="small">Title<input id="stitle" type="text"></label>
   <div class="srow"><b class="small">Implements to include</b><span class="sp"></span><button id="sall">All</button><button id="snone">None</button></div>
   <div id="slist"></div>
@@ -305,30 +311,10 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   <div class="srow"><span class="sp"></span><button id="scancel">Cancel</button><button id="sgo" class="fire">Download</button></div>
 </div></div>
 <div id="spells" class="dlgwrap" hidden><div class="sbox">
-  <h2>Spells</h2>
-  <p class="small muted">Add your own spells. They appear in every Spell Matrix's list (marked ★) and work like the built-in spells: their level sets the SP cost, damage and healing can upcast, and concentration spells can be held by a Concentration Core.</p>
+  <div class="srow"><h2>Spells</h2><span class="sp"></span><button id="spadd" class="fire">New spell</button><button id="spclose">Done</button></div>
+  <p class="small muted">Every spell a Spell Matrix can hold. Open one to change it and press Save; your changes apply wherever it is used and are kept with your library. Edited built-in spells can be reset to the original.</p>
+  <div class="srow"><input id="spq" type="search" placeholder="Search spells" aria-label="Search spells" class="sp"><select id="spfilter" aria-label="Show"><option value="all">All spells</option><option value="edited">Changed by you</option><option value="added">Added by you</option><option value="0">Cantrips</option><option value="1">1st level</option><option value="2">2nd level</option><option value="3">3rd level</option><option value="4">4th level</option><option value="5">5th+ level</option></select></div>
   <div id="splist"></div>
-  <div class="spform">
-    <div class="srow"><b class="small" id="spftitle">New spell</b><span class="sp"></span></div>
-    <div class="spgrid">
-      <label class="small">Name<input id="sp_name" type="text" maxlength="60" placeholder="e.g. Frost Lance"></label>
-      <label class="small">Level<select id="sp_lvl"><option value="0">Cantrip</option><option value="1" selected>1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option></select></label>
-      <label class="small chk"><input id="sp_conc" type="checkbox"> Needs concentration</label>
-      <label class="small">Duration<select id="sp_dur"></select></label>
-      <label class="small">Casting time<select id="sp_time"><option>action</option><option>bonus action</option><option>reaction</option><option>1 minute</option><option>10 minutes</option></select></label>
-      <label class="small">Range<input id="sp_range" type="text" maxlength="40" placeholder="e.g. 60 ft, Touch, Self"></label>
-      <label class="small wide">Target<input id="sp_target" type="text" maxlength="80" placeholder="e.g. one creature, each creature in a 20 ft radius"></label>
-      <label class="small">Effect<select id="sp_effect"><option value="none">No roll (utility)</option><option value="atk">Spell attack</option><option value="save">Saving throw</option><option value="auto">Automatic damage</option><option value="heal">Healing</option></select></label>
-      <label class="small sp_dice">Dice<span class="srow"><input id="sp_dn" type="number" min="1" max="40" value="1" style="width:56px"> d <select id="sp_ds"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></span></label>
-      <label class="small sp_dmg">Damage type<select id="sp_dtype"></select></label>
-      <label class="small sp_save">Save<select id="sp_save"></select></label>
-      <label class="small chk sp_save"><input id="sp_half" type="checkbox"> Half damage on a success</label>
-      <label class="small sp_up">Extra dice per level above<input id="sp_up" type="number" min="0" max="10" value="1"></label>
-      <label class="small wide">Description<textarea id="sp_desc" rows="3" maxlength="600" placeholder="What the spell does, in a sentence or two"></textarea></label>
-    </div>
-    <div class="srow"><span id="spmsg" class="small muted sp"></span><button id="spnew">Clear</button><button id="spsave" class="fire">Save spell</button></div>
-  </div>
-  <div class="srow"><span class="sp"></span><button id="spclose">Done</button></div>
 </div></div>
 <div id="ghost"></div><div id="tip" role="tooltip"></div><div id="toast"></div>
 <div id="print" hidden><div class="ptop"><div><div id="ptitle"></div><div id="psub"></div></div><span class="sp"></span><button id="ppng" class="fire">Save PNG</button><button id="pdo">Print</button><button id="pclose" class="primary">Close</button></div><div id="pboard"></div><div id="pmeta"></div></div>
@@ -354,7 +340,7 @@ const PACK=(()=>{try{return JSON.parse(document.getElementById('iw-pack').textCo
 let SPELLS_MINE=(()=>{const a=store.get('iw.spells',[]);const mine=Array.isArray(a)?a:[];const pk=PACK&&Array.isArray(PACK.spells)?PACK.spells:[];for(const x of pk)if(x&&!mine.some(m=>m&&m.id===x.id))mine.push(x);return IW.registerSpells(mine)})();
 function saveSpells(list){SPELLS_MINE=IW.registerSpells(list);store.set('iw.spells',SPELLS_MINE)}
 // custom spells a set of boards uses (so exports and shared copies carry them)
-function spellsUsed(boards){const ids=new Set();for(const b of boards)for(const c of (b&&b.comps)||[])if(c.type==='matrix'&&c.params&&String(c.params.spell||'').startsWith('x-'))ids.add(c.params.spell);return SPELLS_MINE.filter(x=>ids.has(x.id))}
+function spellsUsed(boards){const ids=new Set();for(const b of boards)for(const c of (b&&b.comps)||[])if(c.type==='matrix'&&c.params&&c.params.spell)ids.add(String(c.params.spell));return SPELLS_MINE.filter(x=>ids.has(x.id))}
 function mergeSpells(list){if(!Array.isArray(list)||!list.length)return 0;const mine=SPELLS_MINE.slice();let n=0;for(const x of list){const c=IW.cleanSpell(x);if(c&&!mine.some(m=>m.id===c.id)){mine.push(c);n++}}if(n)saveSpells(mine);return n}
 const WEB=!!window.IW_WEB&&!PACK;
 const EX=(PACK&&Array.isArray(PACK.boards)?PACK.boards:WEB?[]:IW_EXAMPLES()).filter(b=>b&&typeof b==='object').map(b=>{const k=b.key,c=migrate(b);c.key=k||c.key;return c});
@@ -1154,7 +1140,7 @@ function guide(){return`<h2>How implements work</h2><div class="small">
 <p>Most implements are powered by the wielder. A <b>Manual Intake</b> takes the wielder's own SP at the moment of use; set the amount in the bubble above it. A 0.5 SP draw counts as a free, cantrip-level cost.</p>
 <p>An implement can hold only <b>one crystal</b>. The common 0.25 mana/s chip crystal refills storage slowly, and stronger crystals are rare and expensive. A <b>Mana Cell</b> banks mana and feeds it out at its output rate. A <b>Mana Capacitor</b> builds up the mana for one use and releases it all at once. A <b>Monster Core</b> is a battery that does not recharge.</p>
 <h3>Casting</h3>
-<p>Press <b>Spells</b> at the top to add your own spells, with their level, whether they need concentration, duration, range, target, effect and dice. They appear in every Spell Matrix's list marked ★, travel with exported files and shared copies, and work like the built-in spells.</p>
+<p>Press <b>Spells</b> at the top to see every spell a Spell Matrix can hold. Search or filter the list, open a spell to change its name, level, concentration, duration, casting time, range, target, effect, dice or description, and press Save; the change applies everywhere the spell is used. Use <b>New spell</b> to add your own, and <b>Reset to original</b> to undo your changes to a built-in spell. Leave a built-in spell's description empty to keep its original wording. Your spells and changes travel with Export, Import and Share, and in the web version they sync with your library</p>
 <p>A <b>Spell Matrix</b> holds nothing, so it must receive the spell's full cost at the moment of casting. A capacitor, Manual Intake, Charge Slot or core delivers its full amount. A cell or crystal on its own only delivers one second of its output, so place a capacitor before the matrix. A <b>Cast Clock</b> gathers each cast over its interval.</p>
 <p>The SP that reaches the spell sets its level, so a larger capacitor casts the same spell at a higher level. A <b>Regulator</b> limits this.</p>
 <p>A Spell Matrix needs a pulse from a Trigger Rune, a Cast Clock or a Concentration Core. A steady line wired straight into it overloads it: nothing is cast, the mana turns to heat, and the matrix eventually cracks.</p>
@@ -1289,30 +1275,59 @@ $('#share').onclick=e=>{if(e.target.id==='share')$('#share').hidden=true};
 $('#bshare').onclick=shareOpen;
 // ---------------------------------------------------------------- custom spells dialog
 const SPF=['name','lvl','conc','dur','time','range','target','effect','dn','ds','dtype','save','half','up','desc'];
-function spFill(o){o=o||{};$('#sp_name').value=o.name||'';$('#sp_lvl').value=String(o.lvl!=null?o.lvl:1);$('#sp_conc').checked=!!o.conc;$('#sp_dur').value=String(o.dur||0);$('#sp_time').value=o.time||'action';
-  $('#sp_range').value=o.range||'';$('#sp_target').value=o.target||'';$('#sp_effect').value=o.effect||'none';$('#sp_dn').value=o.dn||1;$('#sp_ds').value=String(o.ds||6);$('#sp_dtype').value=o.dtype||'fire';
-  $('#sp_save').value=o.save||'Dexterity';$('#sp_half').checked=o.half!=null?!!o.half:true;$('#sp_up').value=o.up!=null?o.up:1;$('#sp_desc').value=o.desc||'';S.spEdit=o.id||null;
-  $('#spftitle').textContent=o.id?'Edit '+o.name:'New spell';$('#spmsg').textContent='';spShow()}
-function spShow(){const ef=$('#sp_effect').value,lv=+$('#sp_lvl').value;
-  document.querySelectorAll('.sp_dice').forEach(x=>x.style.display=ef==='none'?'none':'');document.querySelectorAll('.sp_dmg').forEach(x=>x.style.display=['atk','save','auto'].includes(ef)?'':'none');
-  document.querySelectorAll('.sp_save').forEach(x=>x.style.display=ef==='save'?'':'none');document.querySelectorAll('.sp_up').forEach(x=>x.style.display=(ef!=='none'&&lv>0)?'':'none')}
-function spList(){const L=SPELLS_MINE;$('#splist').innerHTML=L.length?L.map(o=>`<div class="spi"><b>${esc(o.name)}</b><span class="muted small">${o.lvl?o.lvl+(['st','nd','rd'][o.lvl-1]||'th')+' level':'cantrip'}</span>${o.conc?'<span class="tag">Concentration</span>':''}<span class="sp"></span><button data-spe="${esc(o.id)}">Edit</button><button data-spd="${esc(o.id)}">Delete</button></div>`).join(''):'<div class="small muted" style="padding:6px 0">No custom spells yet. Fill in the form below to add one.</div>';
-  $('#splist').querySelectorAll('[data-spe]').forEach(b=>b.onclick=()=>spFill(SPELLS_MINE.find(o=>o.id===b.dataset.spe)));
-  $('#splist').querySelectorAll('[data-spd]').forEach(b=>b.onclick=()=>{const o=SPELLS_MINE.find(x=>x.id===b.dataset.spd);if(!o)return;const uses=library().filter(bd=>bd.comps.some(c=>c.type==='matrix'&&c.params&&c.params.spell===o.id)).map(bd=>bd.name);
-    if(!confirm(`Delete ${o.name}?`+(uses.length?`\n\nIt is engraved in: ${uses.join(', ')}. Those Spell Matrices will switch to Fire Bolt.`:'')))return;saveSpells(SPELLS_MINE.filter(x=>x.id!==o.id));if(S.spEdit===o.id)spFill();spList();spellsChanged()})}
 function spellsChanged(){S.board=migrate(S.board);persist();renderBoard();recompute()}
-$('#bspells').onclick=()=>{$('#sp_dur').innerHTML=IW.DUR_OPTS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');$('#sp_dtype').innerHTML=IW.DTYPES.map(t=>`<option>${t}</option>`).join('');$('#sp_save').innerHTML=IW.SAVES.map(t=>`<option>${t}</option>`).join('');spFill();spList();$('#spells').hidden=false};
-$('#sp_effect').onchange=spShow;$('#sp_lvl').onchange=spShow;
-$('#spnew').onclick=()=>spFill();
+const SP_LV=['Cantrip','1st level','2nd level','3rd level','4th level','5th level','6th level','7th level','8th level','9th level'];
+function spForm(r,isNew){const o=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
+  const words=!isNew&&IW.BUILTIN[r.id]?IW.spellWording(r.id):'';
+  return `<div class="spgrid" data-spf="${esc(r.id||'')}">
+    <label class="small">Name<input data-f="name" type="text" maxlength="60" value="${esc(r.name||'')}" placeholder="e.g. Frost Lance"></label>
+    <label class="small">Level<select data-f="lvl">${SP_LV.map((n,i)=>o(i,n,r.lvl!=null?r.lvl:1)).join('')}</select></label>
+    <label class="small chk"><input data-f="conc" type="checkbox"${r.conc?' checked':''}> Needs concentration</label>
+    <label class="small">Duration<select data-f="dur">${IW.DUR_OPTS.map(([v,n])=>o(v,n,r.dur||0)).join('')}</select></label>
+    <label class="small">Casting time<select data-f="time">${['action','bonus action','reaction','1 minute','10 minutes'].map(t=>o(t,t,r.time||'action')).join('')}</select></label>
+    <label class="small">Range<input data-f="range" type="text" maxlength="40" value="${esc(r.range||'')}" placeholder="e.g. 60 ft, Touch, Self"></label>
+    <label class="small wide">Target<input data-f="target" type="text" maxlength="80" value="${esc(r.target||'')}" placeholder="e.g. one creature, each creature in a 20 ft radius"></label>
+    <label class="small">Effect<select data-f="effect">${[['none','No roll (utility)'],['atk','Spell attack'],['save','Saving throw'],['auto','Automatic damage'],['heal','Healing']].map(([v,n])=>o(v,n,r.effect||'none')).join('')}</select></label>
+    <label class="small sp_dice">Dice<span class="srow"><input data-f="dn" type="number" min="1" max="40" value="${r.dn||1}" style="width:60px"> d <select data-f="ds">${[4,6,8,10,12].map(v=>o(v,v,r.ds||6)).join('')}</select></span></label>
+    <label class="small sp_dmg">Damage type<select data-f="dtype">${IW.DTYPES.map(t=>o(t,t,r.dtype||'fire')).join('')}</select></label>
+    <label class="small sp_save">Save<select data-f="save">${IW.SAVES.map(t=>o(t,t,r.save||'Dexterity')).join('')}</select></label>
+    <label class="small chk sp_save"><input data-f="half" type="checkbox"${r.half?' checked':''}> Half damage on a success</label>
+    <label class="small sp_up">Extra dice per level above<input data-f="up" type="number" min="0" max="10" value="${r.up||0}"></label>
+    <label class="small wide">Description<textarea data-f="desc" rows="3" maxlength="600" placeholder="${words?'Leave empty to keep the built-in wording':'What the spell does, in a sentence or two'}">${esc(r.desc||'')}</textarea>${words?`<span class="builtin">Built-in wording: ${esc(words)}</span>`:''}</label>
+  </div>
+  <div class="srow" style="margin-top:10px"><span class="small muted sp" data-f="msg"></span>${!isNew&&IW.BUILTIN[r.id]&&S.spCat.find(x=>x.id===r.id).edited?'<button data-sa="reset">Reset to original</button>':''}${!isNew&&!IW.BUILTIN[r.id]?'<button data-sa="del" class="danger">Delete</button>':''}<button data-sa="cancel">Cancel</button><button data-sa="save" class="fire">Save</button></div>`}
+function spShowF(box){const ef=box.querySelector('[data-f=effect]').value,lv=+box.querySelector('[data-f=lvl]').value;
+  box.querySelectorAll('.sp_dice').forEach(e=>e.hidden=ef==='none');box.querySelectorAll('.sp_dmg').forEach(e=>e.hidden=!['atk','save','auto'].includes(ef));
+  box.querySelectorAll('.sp_save').forEach(e=>e.hidden=ef!=='save');box.querySelectorAll('.sp_up').forEach(e=>e.hidden=ef==='none'||lv===0)}
+function spList(){S.spCat=IW.spellCatalog();const q=($('#spq').value||'').trim().toLowerCase(),fl=$('#spfilter').value;
+  let L=S.spCat.filter(x=>!q||x.rec.name.toLowerCase().includes(q));
+  if(fl==='edited')L=L.filter(x=>x.builtin&&x.edited);else if(fl==='added')L=L.filter(x=>!x.builtin);else if(fl!=='all')L=L.filter(x=>fl==='5'?x.rec.lvl>=5:x.rec.lvl===+fl);
+  L.sort((a,b)=>a.rec.lvl-b.rec.lvl||a.rec.name.localeCompare(b.rec.name));
+  const row=(x,isNew)=>{const r=x.rec,open=S.spOpen===(isNew?'__new':x.id);return `<div class="spr${open?' open':''}" data-spr="${esc(isNew?'__new':x.id)}"><button class="sph" data-spt="${esc(isNew?'__new':x.id)}" aria-expanded="${open}"><span class="chev">▸</span><b class="sp">${esc(isNew?'New spell':r.name)}</b>${r.conc?'<span class="tag">Concentration</span>':''}${!isNew&&x.builtin&&x.edited?'<span class="tag">Changed</span>':''}${!isNew&&!x.builtin?'<span class="tag">Added</span>':''}<span class="lv">${isNew?'':SP_LV[r.lvl]}</span></button>${open?`<div class="spbody">${spForm(r,isNew)}</div>`:''}</div>`};
+  $('#splist').innerHTML=(S.spOpen==='__new'?row({rec:{lvl:1,dn:1,ds:6,dtype:'fire',effect:'none',time:'action',range:'',target:''}},true):'')+(L.length?L.map(x=>row(x)).join(''):'<div class="small muted" style="padding:12px 2px">No spells match.</div>');
+  $('#splist').querySelectorAll('[data-spt]').forEach(b=>b.onclick=()=>{const id=b.dataset.spt;S.spOpen=S.spOpen===id?null:id;spList();const el=$('#splist').querySelector(`[data-spr="${CSS.escape(id)}"]`);if(el&&S.spOpen)el.scrollIntoView({block:'nearest'})});
+  const box=$('#splist').querySelector('.spbody');if(box){spShowF(box);box.querySelectorAll('[data-f=effect],[data-f=lvl]').forEach(e=>e.onchange=()=>spShowF(box));box.querySelectorAll('[data-sa]').forEach(b=>b.onclick=()=>spAct(b.dataset.sa,box))}}
+function spAct(a,box){const fid=box.querySelector('[data-spf]').dataset.spf||'',isNew=S.spOpen==='__new',msg=t=>{box.querySelector('[data-f=msg]').textContent=t};
+  if(a==='cancel'){S.spOpen=null;spList();return}
+  if(a==='reset'){const o=SPELLS_MINE.find(x=>x.id===fid);if(!o||!confirm(`Reset ${IW.BUILTIN[fid].name} to the original? Your changes to it are removed.`))return;saveSpells(SPELLS_MINE.filter(x=>x.id!==fid));spellsChanged();spList();return}
+  if(a==='del'){const o=SPELLS_MINE.find(x=>x.id===fid);if(!o)return;const uses=library().filter(bd=>bd.comps.some(c=>c.type==='matrix'&&c.params&&c.params.spell===o.id)).map(bd=>bd.name);
+    if(!confirm(`Delete ${o.name}?`+(uses.length?`\n\nIt is engraved in: ${uses.join(', ')}. Those Spell Matrices will switch to Fire Bolt.`:'')))return;S.spOpen=null;saveSpells(SPELLS_MINE.filter(x=>x.id!==o.id));spellsChanged();spList();return}
+  const g=k=>box.querySelector(`[data-f=${k}]`),o={id:isNew?undefined:fid,name:g('name').value,lvl:+g('lvl').value,conc:g('conc').checked,dur:+g('dur').value,time:g('time').value,range:g('range').value,target:g('target').value,
+    effect:g('effect').value,dn:+g('dn').value,ds:+g('ds').value,dtype:g('dtype').value,save:g('save').value,half:g('half').checked,up:+g('up').value,desc:g('desc').value,updated:new Date().toISOString()};
+  const c=IW.cleanSpell(o);if(!c){msg('Give the spell a name.');return}
+  if(o.conc&&!o.dur){msg('A concentration spell needs a duration.');return}
+  if(IW.spellCatalog().some(x=>x.id!==c.id&&x.rec.name.toLowerCase()===c.name.toLowerCase())){msg('Another spell already has that name.');return}
+  if(isNew&&IW.SPELLS[c.id]){let n=2;while(IW.SPELLS[c.id+'-'+n])n++;c.id=c.id+'-'+n}
+  // an edited built-in that ends up identical to the original is stored as no edit at all
+  const strip=x=>{const y=Object.assign({},x);delete y.updated;return JSON.stringify(Object.keys(y).sort().map(k=>[k,y[k]]))};
+  const same=!!IW.BUILTIN[c.id]&&strip(IW.recordOf(c.id,true))===strip(c);
+  const list=SPELLS_MINE.filter(x=>x.id!==c.id);if(!same)list.push(c);saveSpells(list);spellsChanged();S.spOpen=c.id;spList();
+  const box2=$('#splist').querySelector('.spbody');if(box2)box2.querySelector('[data-f=msg]').textContent=same?'Matches the original, so nothing is stored.':'Saved.'+(WEB&&GH.cfg?' It syncs to your library shortly.':'')}
+$('#bspells').onclick=()=>{S.spOpen=null;$('#spq').value='';$('#spfilter').value='all';spList();$('#spells').hidden=false;setTimeout(()=>$('#spq').focus(),30)};
+$('#spq').oninput=()=>spList();$('#spfilter').onchange=()=>spList();
+$('#spadd').onclick=()=>{S.spOpen='__new';$('#spfilter').value='all';spList();$('#splist').scrollTop=0;const n=$('#splist').querySelector('[data-f=name]');if(n)n.focus()};
 $('#spclose').onclick=()=>{$('#spells').hidden=true};
 $('#spells').onclick=e=>{if(e.target.id==='spells')$('#spells').hidden=true};
-$('#spsave').onclick=()=>{const o={id:S.spEdit||undefined,name:$('#sp_name').value,lvl:+$('#sp_lvl').value,conc:$('#sp_conc').checked,dur:+$('#sp_dur').value,time:$('#sp_time').value,range:$('#sp_range').value,target:$('#sp_target').value,
-    effect:$('#sp_effect').value,dn:+$('#sp_dn').value,ds:+$('#sp_ds').value,dtype:$('#sp_dtype').value,save:$('#sp_save').value,half:$('#sp_half').checked,up:+$('#sp_up').value,desc:$('#sp_desc').value};
-  const c=IW.cleanSpell(o);if(!c){$('#spmsg').textContent='Give the spell a name.';return}
-  if(!S.spEdit&&IW.SPELLS[c.id]){$('#spmsg').textContent=IW.SPELLS[c.id].custom?'You already have a spell with that name; edit it instead.':'That name is taken by a built-in spell.';return}
-  if(Object.values(IW.SPELLS).some(x=>!x.custom&&x.name.toLowerCase()===c.name.toLowerCase())){$('#spmsg').textContent='That name is taken by a built-in spell.';return}
-  if(o.conc&&!o.dur){$('#spmsg').textContent='A concentration spell needs a duration.';return}
-  const list=SPELLS_MINE.filter(x=>x.id!==c.id);list.push(c);list.sort((a,b)=>a.lvl-b.lvl||a.name.localeCompare(b.name));saveSpells(list);spList();spellsChanged();spFill(SPELLS_MINE.find(x=>x.id===c.id));$('#spmsg').textContent='Saved. It is now in every Spell Matrix\'s list.'};
 function jsonInHtml(v){return JSON.stringify(v).replace(/</g,'\\u003c')}
 $('#sgo').onclick=async()=>{const btn=$('#sgo');const {all}=shareChosen();
   if(!all.length){btn.textContent='Select at least one implement.';setTimeout(()=>btn.textContent='Download',1400);return}
