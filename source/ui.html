@@ -245,8 +245,10 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   main{grid-template-columns:minmax(0,1fr)}
   #palette{display:flex;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
   .pcat{display:none}
-  .pitem{flex:0 0 auto;border:1px solid var(--line)}
+  .pitem{flex:0 0 auto;border:1px solid var(--line);touch-action:pan-x;padding:7px 8px}
   .pitem span{display:none}
+  #palette{scrollbar-width:auto;scrollbar-color:#6b7480 #1b1f24;padding-bottom:10px;overscroll-behavior-x:contain}
+  #palette::-webkit-scrollbar{height:16px}#palette::-webkit-scrollbar-track{background:#1b1f24;border-radius:8px}#palette::-webkit-scrollbar-thumb{background:#6b7480;border-radius:8px;border:3px solid #1b1f24}
   #stage{height:60vh;height:62svh}
   #side{border-left:0;border-top:1px solid var(--line)}
   #bname{width:150px}
@@ -419,8 +421,10 @@ function renderPalette(){
   p.innerHTML=h;
 }
 let pdrag=null;
-$('#palette').addEventListener('pointerdown',e=>{const it=e.target.closest('.pitem');if(!it)return;if(S.viewMode){flashHint('View mode: switch to Edit to add parts.');return}e.preventDefault();pdrag={type:it.dataset.type,x:e.clientX,y:e.clientY,moved:false};});
-window.addEventListener('pointermove',e=>{if(!pdrag)return;if(!pdrag.moved&&Math.hypot(e.clientX-pdrag.x,e.clientY-pdrag.y)>6){pdrag.moved=true;const g=$('#ghost');g.textContent=IW.COMP[pdrag.type].tag;g.style.display='block'}
+$('#palette').addEventListener('pointerdown',e=>{const it=e.target.closest('.pitem');if(!it)return;if(S.viewMode){flashHint('View mode: switch to Edit to add parts.');return}if(e.pointerType!=='touch')e.preventDefault();pdrag={type:it.dataset.type,x:e.clientX,y:e.clientY,moved:false,touch:e.pointerType==='touch'};});
+// on a phone a sideways swipe scrolls the parts strip (the browser takes it over); a drag downwards brings a part onto the board
+window.addEventListener('pointercancel',()=>{if(!pdrag)return;pdrag=null;$('#ghost').style.display='none'});
+window.addEventListener('pointermove',e=>{if(!pdrag)return;if(pdrag.touch&&!pdrag.moved&&Math.abs(e.clientX-pdrag.x)>Math.abs(e.clientY-pdrag.y)&&Math.abs(e.clientX-pdrag.x)>6){pdrag=null;return}if(!pdrag.moved&&Math.hypot(e.clientX-pdrag.x,e.clientY-pdrag.y)>6){pdrag.moved=true;const g=$('#ghost');g.textContent=IW.COMP[pdrag.type].tag;g.style.display='block'}
   if(pdrag.moved){const g=$('#ghost');g.style.left=(e.clientX+8)+'px';g.style.top=(e.clientY+8)+'px'}});
 window.addEventListener('pointerup',e=>{if(!pdrag)return;const d=pdrag;pdrag=null;$('#ghost').style.display='none';
   if(d.moved){const r=$('#svg').getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){placeAt(d.type,toSvg(e))}}
