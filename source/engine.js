@@ -145,6 +145,7 @@ const txt = (v, n, d) => { const s = String(v == null ? '' : v).replace(/[\u0000
 const int = (v, lo, hi, d) => { const n = Math.round(+v); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 function cleanSpell(x) {
   if (!x || typeof x !== 'object') return null;
+  if (x.deleted && BUILTIN[x.id] && !BUILTIN[x.id].rune) return Object.assign({ id: String(x.id), deleted: true }, typeof x.updated === 'string' && x.updated.length < 40 ? { updated: x.updated } : {});
   const name = txt(x.name, 60, ''); if (!name) return null;
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'spell';
   const id = BUILTIN[x.id] && !BUILTIN[x.id].rune ? String(x.id) : /^x-[a-z0-9-]{1,48}$/.test(String(x.id || '')) ? String(x.id) : 'x-' + slug;
@@ -205,16 +206,18 @@ function registerSpells(list) {
   for (const k of Object.keys(BUILTIN)) SPELLS[k] = BUILTIN[k];
   const out = [], seen = new Set();
   for (const x of Array.isArray(list) ? list : []) { const o = cleanSpell(x); if (!o || seen.has(o.id)) continue;
+    if (o.deleted) { seen.add(o.id); delete SPELLS[o.id]; out.push(o); continue; }
     if (BUILTIN[o.id]) { seen.add(o.id); SPELLS[o.id] = applyEdit(o.id, o); out.push(o); continue; }
     if (SPELLS[o.id]) continue; seen.add(o.id); SPELLS[o.id] = spellFrom(o); out.push(o); }
   SPELL_ORDER.length = 0; for (const k of Object.keys(SPELLS)) if (!SPELLS[k].rune) SPELL_ORDER.push(k);
+  COMP.matrix.params.spell.def = SPELLS.firebolt ? 'firebolt' : SPELL_ORDER[0] || 'firebolt';
   const opts = COMP.matrix.params.spell.opts; opts.length = 0; for (const k of SPELL_ORDER) opts.push([k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`]);
   return out;
 }
 // every spell for the Spells menu: built-in (edited or not) and added
 function spellCatalog() { return SPELL_ORDER.map(id => ({ id, rec: recordOf(id), builtin: !!BUILTIN[id], edited: !!(BUILTIN[id] && SPELLS[id] !== BUILTIN[id]) })); }
 // the built-in wording of a spell, shown when no description of its own is set
-function spellWording(id) { const sp = BUILTIN[id]; if (!sp || !sp.say) return '';
+function spellWording(id) { const sp = SPELLS[id]; if (!sp || !sp.say) return '';
   try { return sp.say({ target: sp.target, range: sp.range, dtype: sp.dtype, atk: '+5', dc: 'DC 13', dmg: sp.dice ? sp.dice[0] + 'd' + sp.dice[1] : '', heal: sp.heal ? sp.heal[0] + 'd' + sp.heal[1] : '', up: 0, level: sp.lvl || 1, tier: 0, sustain: '', inner: false, network: false, save: sp.save }); } catch (e) { return ''; } }
 const customSpells = () => Object.values(SPELLS).filter(s => s.custom).map(s => s.custom);
 
