@@ -14,15 +14,19 @@ const CRYSTALS = [[0.25, '0.25 mana/s · chip crystal'], [0.5, '0.5 mana/s · sh
 // dragon systems: amplify mana and attune it, at the cost of heat
 const QUALITY = [['crude', 'Crude · ×2'], ['poor', 'Poor · ×4'], ['normal', 'Normal · ×8'], ['fine', 'Fine · ×16'], ['exquisite', 'Exquisite · ×32']];
 const QMULT = { crude: 2, poor: 4, normal: 8, fine: 16, exquisite: 32 }, QGP = { crude: 100, poor: 300, normal: 1200, fine: 5000, exquisite: 20000 }, QNAME = { crude: 'Crude', poor: 'Poor', normal: 'Normal', fine: 'Fine', exquisite: 'Exquisite' };
-const isTrig = t => t === 'switch' || t === 'sigswitch';
-const COOLABLE = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell'];
+const isTrig = t => t === 'switch' || t === 'sigswitch' || t === 'smarttrig';
+const COOLABLE = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit'];
 const HEAT_SHARE = { crude: 0.40, poor: 0.30, normal: 0.20, fine: 0.15, exquisite: 0.10 };   // share of the extra mana a dragon system makes that turns to heat: better organs run cooler
 const heatShare = q => HEAT_SHARE[q] != null ? HEAT_SHARE[q] : 0.2;
 const ATTUNE = { organ: 'charged', venting: 'frozen', ignition: 'heated' };
 const ATT_EL = { charged: 'lightning', frozen: 'cold', heated: 'fire' };
 const ATT_SPELLS = { charged: [], frozen: [], heated: [] };   // attuned mana can't shape any spell from a Spell Matrix
 const ATT_RUNES = { charged: ['discharge'], frozen: ['frostrune'], heated: ['flamerune'] };   // each attunement has exactly one output
-const ATT_OUT = { charged: 'Discharge Rune', frozen: 'Frost Rune', heated: 'Flame Rune' };
+const ATT_OUT = { charged: 'Discharge Rune', frozen: 'Frost Rune, Active Cooler, Cryo Lock or Cooling Support', heated: 'Flame Rune or Warming Support' };
+const UNSTABLE_AFTER = 60;   // s: a Charge Cell holding attuned (dragon) mana leaks it after this long unless a Cryo Lock holds it
+const SUPPORT_DRAW = { attuned: 0.05, plain: 0.15 };  // mana/s for Warming / Cooling Support
+const CRYO_DRAW = 0.05;       // mana/s of frozen mana a Cryo Lock uses
+const SMART_HEAT = 0.05;      // share of the mana a Smart Splitter routes that turns to heat
 const RUNE_SPELL = { discharge: 'discharge', frostrune: 'frostdis', flamerune: 'flamedis' };
 const isDragon = t => !!ATTUNE[t];
 const CRYSTAL_GP = { 0.25: 50, 0.5: 5000, 1: 40000, 2: 250000, 5: 2000000, 15: 25000000 };
@@ -219,13 +223,14 @@ const coreEl = [['none', 'Plain core (no element)'], ['life', 'White slime core 
 // which pins accept logic signals (true = every pin)
 // every input pin takes one wire, except on logic parts, whose gate inputs may gather several lines
 function singlePin(c) { return !!(c && COMP[c.type] && COMP[c.type].cat !== 'Logic'); }
-const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true };
+const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, delay: true, counter: true, sequencer: true, smarttrig: true };
 const CHARGE_RULES = [['all', 'Every charge that reaches it'], ['exact', 'Exactly the set number'], ['upto', 'Up to the set number (wielder chooses)']];
 const STATS = [['str', 'Strength', true], ['dex', 'Dexterity', true], ['con', 'Constitution', true], ['int', 'Intelligence', false], ['wis', 'Wisdom', false], ['cha', 'Charisma', false]];
 const STAT_NAME = Object.fromEntries(STATS.map(([k, n]) => [k, n])), STAT_PHYS = Object.fromEntries(STATS.map(([k, , ph]) => [k, ph]));
 const PHIAL_SCORES = [14, 16, 18, 20, 22, 24, 26, 28];
 const PHIAL_GP = { 14: 25000, 16: 50000, 18: 100000, 20: 200000, 22: 400000, 24: 800000, 26: 1600000, 28: 3200000 };
 const PHIAL_DRAW = { 14: 0.05, 16: 0.075, 18: 0.1, 20: 0.15, 22: 0.2, 24: 0.3, 26: 0.4, 28: 0.5 };
+const fr3 = x => x === Infinity ? 'unlimited' : x < 1 ? String(+(+x).toFixed(3)) : fmt(x);
 const fmtGp = n => Number(n).toLocaleString('en-US');
 const CATS = ['Power', 'Dragon', 'Cooling', 'Flow', 'Logic', 'Spell', 'Modifier', 'Network', 'Emitter', 'Module'];
 const CAT_COLOR = { Cooling: '#69b7ff', Dragon: '#e0613a', Module: '#b07cc6', Power: '#d9a441', Flow: '#8fa3b0', Logic: '#4a4a52', Spell: '#7b5bd6', Modifier: '#3e8e7e', Network: '#3a7bc8', Emitter: '#c8553a' };
@@ -266,11 +271,25 @@ const COMP = {
   fuse: { cat: 'Flow', name: 'Fuse', tag: 'FUSE', ins: ['in'], outs: ['out'], gp: 1,
     params: { rating: P('Blows above (SP)', 'number', 6, null, { min: 1, max: 30 }) } },
   bleed: { cat: 'Flow', name: 'Bleed Ground', tag: 'GND', ins: ['in'], outs: ['out'], gp: 3, params: {} },
+  smartsplit: { cat: 'Flow', name: 'Smart Splitter', tag: 'S-SPLIT', ins: ['in', 'cool'], outs: ['a', 'b'], gp: 25,
+    params: { mode: P('Shares the mana', 'select', 'need', [['need', 'By what each branch needs'], ['a', 'a first, the rest to b']]) } },
+  breaker: { cat: 'Flow', name: 'Smart Breaker', tag: 'BRKR', ins: ['in'], outs: ['out'], gp: 15,
+    params: { pulse: P('Trips on a pulse over (SP)', 'number', 6, null, { min: 1, max: 30 }), line: P('Trips on a line over', 'select', 30, [[5, '5 mana/s'], [10, '10 mana/s'], [30, '30 mana/s'], [60, '60 mana/s'], [120, '120 mana/s'], [200, '200 mana/s']]),
+      reset: P('Resets after', 'select', 6, [[6, '1 round (6 s)'], [60, '1 minute']]) } },
   // ---- logic
   switch: { cat: 'Logic', name: 'Trigger Rune', tag: 'TRIG', ins: ['in'], outs: ['out'], gp: 2,
     params: { label: P('Function name', 'text', 'Activate'), trigger: P('Activation', 'select', 'action', [['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction'], ['command', 'Command word (action)'], ['thought', 'A thought (no action)'], ['onhit', 'When you hit with an unarmed strike'], ['kinetic', 'Kinetic: each unarmed hit']]),
       limit: P('Lets through per activation', 'select', 'all', [['all', 'Everything behind it'], [1, '1 SP'], [2, '2 SP'], [3, '3 SP'], [5, '5 SP']]) } },
   sigswitch: { cat: 'Logic', name: 'Signal Switch', tag: 'SIG-SW', ins: [], outs: ['out'], gp: 4, params: { label: P('Name', 'text', 'Ability') } },
+  smarttrig: { cat: 'Logic', name: 'Smart Trigger', tag: 'S-TRIG', ins: ['in'], outs: ['out'], gp: 12, params: {} },
+  heatsensor: { cat: 'Logic', name: 'Heat Sensor', tag: 'HEAT', ins: ['probe'], outs: ['hot'], gp: 20,
+    params: { at: P('Signals at', 'select', 120, [[30, '30 heat'], [60, '60 heat'], [90, '90 heat'], [120, '120 heat'], [150, '150 heat (close to cracking)']]) } },
+  delay: { cat: 'Logic', name: 'Delay', tag: 'DELAY', ins: ['in'], outs: ['out'], gp: 10,
+    params: { wait: P('Holds it for', 'select', 6, [[6, '1 round (6 s)'], [12, '2 rounds (12 s)'], [18, '3 rounds (18 s)'], [30, '5 rounds (30 s)'], [60, '1 minute']]) } },
+  counter: { cat: 'Logic', name: 'Counter', tag: 'COUNT', ins: ['in', 'reset'], outs: ['out'], gp: 12,
+    params: { every: P('Lets through every', 'select', 2, [[2, '2nd activation'], [3, '3rd activation'], [4, '4th activation'], [5, '5th activation'], [6, '6th activation']]) } },
+  sequencer: { cat: 'Logic', name: 'Sequencer', tag: 'SEQ', ins: ['in', 'reset'], outs: ['a', 'b', 'c', 'd'], gp: 15,
+    params: { steps: P('Steps', 'number', 3, null, { min: 2, max: 4 }) } },
   finger: { cat: 'Logic', name: 'Finger Rune', tag: 'FINGER', ins: [], outs: ['out'], gp: 3, params: { label: P('Name', 'text', 'A') } },
   enable: { cat: 'Logic', name: 'Enable Gate', tag: 'EN', ins: ['in', 'en'], outs: ['out'], gp: 4, params: {} },
   relay: { cat: 'Logic', name: 'Switch Relay', tag: 'RELAY', ins: ['on', 'in', 'off'], outs: ['out'], gp: 25, params: {} },
@@ -298,6 +317,8 @@ const COMP = {
   flamerune: { cat: 'Spell', name: 'Flame Rune', tag: 'FLAME', ins: ['in'], outs: ['out'], gp: 60, params: {} },
   phial: { cat: 'Spell', name: 'Phial', tag: 'PHIAL', ins: ['in'], outs: ['out'], gp: 25000,
     params: { stat: P('Ability', 'select', 'str', STATS.map(([k, n]) => [k, n])), score: P('Sets the score to', 'select', 14, PHIAL_SCORES.map(v => [v, `${v} · ${fmtGp(PHIAL_GP[v])} gp · ${PHIAL_DRAW[v]} mana/s`])) } },
+  warmsup: { cat: 'Spell', name: 'Warming Support', tag: 'WARM', ins: ['in'], outs: [], gp: 150, params: {} },
+  coolsup: { cat: 'Spell', name: 'Cooling Support', tag: 'CHILL', ins: ['in'], outs: [], gp: 150, params: {} },
   concussion: { cat: 'Spell', name: 'Concussion Rune', tag: 'CONC', ins: ['in'], outs: ['out'], gp: 80, params: {} },
   organ: { cat: 'Dragon', name: 'Discharge System', tag: 'DSCHG', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
@@ -307,6 +328,7 @@ const COMP = {
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
   cooler: { cat: 'Cooling', name: 'Active Cooler', tag: 'COOL', ins: ['in'], outs: ['cool'], gp: 40,
     params: { size: P('Removes up to (heat/s)', 'number', 1, null, { min: 0.5, max: 50, step: 0.5 }) } },
+  cryolock: { cat: 'Cooling', name: 'Cryo Lock', tag: 'CRYO', ins: ['in'], outs: ['lock'], gp: 60, params: {} },
   cjunction: { cat: 'Cooling', name: 'Cooling Junction', tag: 'C-JCT', ins: ['c1', 'c2', 'c3'], outs: ['out'], gp: 30,
     params: { ins: P('Cooler inputs', 'number', 1, null, { min: 1, max: 3 }) } },
   // ---- modifiers
@@ -373,6 +395,56 @@ const COMP = {
 // Component text: a one-line summary (hover preview), the full description (Part tab) and what each pin does.
 // Kept separate from the logic so the wording can be edited in one place.
 const INFO = {
+  smarttrig: {
+    short: 'A Trigger Rune that only fires when the full cost is ready.',
+    desc: 'Works like a Trigger Rune, but checks first. If the capacitor, cell or charges behind it cannot pay the whole cost, it holds back instead of firing a weak or failed effect, and nothing is spent. Press it again once the charge is ready.',
+    pins: { in: 'The power it releases.', out: 'The power, only when there is enough of it.' },
+  },
+  heatsensor: {
+    short: 'Sends a signal when parts on its cooling line get hot.',
+    desc: 'Watches the heat of every part on the cooling line its probe joins, and sends a logic signal while the hottest of them is at or above the level you set (a part cracks at 180). Wire its probe from an Active Cooler or Cooling Junction output. To watch a part with no cooler, give it a Cooling Junction with nothing feeding it and join the probe to that. In the Test bench, set it hot or cool under Situation; in a live run it reads the real heat.',
+    pins: { probe: 'Joins a cooling line (from an Active Cooler or Cooling Junction output).', hot: 'A logic signal while the watched heat is at or above the set level.' },
+  },
+  delay: {
+    short: 'Passes what it receives on after a set time.',
+    desc: 'Holds a pulse or signal and passes it on after the time you set, from one round to one minute. Use it for effects that go off later, such as a trap that springs a round after it is triggered. The cost is paid when the activation happens.',
+    pins: { in: 'A pulse, line or signal.', out: 'The same, after the delay.' },
+  },
+  counter: {
+    short: 'Lets only every Nth activation through.',
+    desc: 'Counts the activations that reach it and lets only every Nth one through, from every 2nd to every 6th; the others are held back and cost nothing past this point. A signal on reset starts the count again. In a live run it keeps its count; the Test bench shows the activation that gets through.',
+    pins: { in: 'The activations to count.', reset: 'A signal here starts the count again.', out: 'Every Nth activation.' },
+  },
+  sequencer: {
+    short: 'Sends each activation out of the next output in turn.',
+    desc: 'Each activation leaves through the next of its 2 to 4 outputs in turn (a, b, c, a…), so one trigger can alternate barrels, rotate spells or step through modes. A signal on reset returns it to a. In a live run it remembers its step; the Test bench shows the current step.',
+    pins: { in: 'The activations to send on.', reset: 'A signal here returns it to output a.', a: 'Step 1.', b: 'Step 2.', c: 'Step 3.', d: 'Step 4.' },
+  },
+  smartsplit: {
+    short: 'Shares a line between two branches by what each needs.',
+    desc: 'Divides the mana it receives between its two outputs according to what each branch is drawing at the moment, rebalancing as parts switch on and off, so neither branch is overfed. Set it to share by need, or to feed a first and pass only what is left to b. Routing takes effort: 5% of the mana it passes turns to heat, so give it an Active Cooler on busy lines. A pulse is shared evenly, or sent to a in a-first mode.',
+    pins: { in: 'The line to share.', cool: 'Connects to an Active Cooler or Cooling Junction.', a: 'The first branch.', b: 'The second branch.' },
+  },
+  breaker: {
+    short: 'A fuse that trips safely and resets itself.',
+    desc: 'Cuts the line when a pulse or steady flow goes over its limits, protecting the parts after it, then closes again after the reset time you set. Nothing is damaged when it trips, unlike a Fuse, which burns out. A line that is always over the limit keeps tripping it.',
+    pins: { in: 'The line to protect.', out: 'The line, while it is within limits.' },
+  },
+  cryolock: {
+    short: 'Holds attuned charges steady so they do not leak away.',
+    desc: 'Mana from a dragon system is unstable when stored: a Charge Cell holding it leaks the charge a minute after filling. A Cryo Lock runs on a steady line of frozen mana (0.05 mana/s, from a Venting System) and holds steady every Charge Cell on its cooling line. Wire its lock pin to a cell\'s cool pin, or into a Cooling Junction to share it with a cooler.',
+    pins: { in: 'A steady line of frozen mana.', lock: 'Joins the cooling line of the Charge Cells to hold.' },
+  },
+  warmsup: {
+    short: 'Keeps the wearer warm in extreme cold.',
+    desc: 'While it runs, the wearer is comfortable in extreme cold and automatically succeeds on saving throws against it. It runs most efficiently on heated mana from an Ignition System (0.05 mana/s) and also accepts plain mana at three times the draw (0.15 mana/s). It needs a steady line.',
+    pins: { in: 'A steady line of heated or plain mana.' },
+  },
+  coolsup: {
+    short: 'Keeps the wearer cool in extreme heat.',
+    desc: 'While it runs, the wearer is comfortable in extreme heat and automatically succeeds on saving throws against it. It runs most efficiently on frozen mana from a Venting System (0.05 mana/s) and also accepts plain mana at three times the draw (0.15 mana/s). It needs a steady line.',
+    pins: { in: 'A steady line of frozen or plain mana.' },
+  },
   // ---------------------------------------------------------------- Power
   intake: {
     short: 'Draws a steady trickle of mana from the air.',
@@ -411,7 +483,7 @@ const INFO = {
   },
   ccell: {
     short: 'Stores one charge; chain them to build a charge bank.',
-    desc: 'Stores a single charge of a fixed size. A pulse arriving while it is empty fills it; a pulse arriving while it is full passes on through the overflow pin, so cells chained overflow-to-in fill one after another. If the last cell in a chain is full, the extra charge turns to heat. When one activation fills several cells at once (or a steady line fills several within 6 s), each takes 25 heat for every cell past the first. The out pin offers the stored charge whenever something downstream fires, so put an Enable Gate after it to choose when it is spent. The full pin sends a logic signal while the cell holds a charge, so logic can check what is stored. Charges keep any attunement they were filled with, and the cell empties on a short rest, or sooner if a decay time is set.',
+    desc: 'Stores a single charge of a fixed size. A pulse arriving while it is empty fills it; a pulse arriving while it is full passes on through the overflow pin, so cells chained overflow-to-in fill one after another. If the last cell in a chain is full, the extra charge turns to heat. When one activation fills several cells at once (or a steady line fills several within 6 s), each takes 25 heat for every cell past the first. The out pin offers the stored charge whenever something downstream fires, so put an Enable Gate after it to choose when it is spent. The full pin sends a logic signal while the cell holds a charge, so logic can check what is stored. Charges keep any attunement they were filled with; attuned charges are unstable and leak away a minute after the cell fills unless a Cryo Lock holds them. The cell empties on a short rest, or sooner if a decay time is set.',
     pins: { in: 'A pulse to store.', cool: 'Connects to an Active Cooler or Cooling Junction.', out: 'The stored charge, when something downstream fires.', overflow: 'Pulses that arrive while it is full.', full: 'A logic signal while it holds a charge.' },
   },
   cap: {
@@ -590,7 +662,7 @@ const INFO = {
   },
   cooler: {
     short: 'Removes heat from the parts it is wired to.',
-    desc: 'Removes heat from the parts it is connected to: a dragon system, Mana Cell, capacitor or Charge Slot, either directly or through a Cooling Junction. Set how much heat it can remove per second; it spends 1 mana for each point of heat removed, so its power line must supply at least that much to run at full strength, and a larger cooler costs more to build. It runs on its own line of plain mana (attuned mana cannot power it). Any power it does not need is discarded safely.',
+    desc: 'Removes heat from the parts it is connected to: a dragon system, Mana Cell, capacitor or Charge Slot, either directly or through a Cooling Junction. Set how much heat it can remove per second; it spends 1 mana for each point of heat removed, so its power line must supply at least that much to run at full strength, and a larger cooler costs more to build. It runs on its own line of plain mana (attuned mana cannot power it). Any power it does not need is discarded safely. Fed frozen mana from a Venting System instead, it works as coolant: twice its set size, and each mana removes 3 heat.',
     pins: { in: 'Plain mana to run it.', cool: 'Connects to a cool pin or a Cooling Junction.' },
   },
   cjunction: {
@@ -789,6 +861,7 @@ const INFO = {
   },
 };
 COMP.sigswitch.params.trigger = COMP.switch.params.trigger;
+COMP.smarttrig.params = COMP.switch.params;
 for (const k in COMP) { const t = INFO[k]; if (t) { COMP[k].desc = t.desc; COMP[k].short = t.short; COMP[k].pins = t.pins || {}; } else { COMP[k].desc = COMP[k].desc || ''; COMP[k].short = COMP[k].short || ''; COMP[k].pins = {}; } }
 
 for (const k in COMP) COMP[k].type = k;
@@ -822,10 +895,11 @@ function partGp(c, lib, depth, stack) {
 }
 function pinsOf(c) { const d = COMP[c.type]; if (!d) return { ins: [], outs: [] };
   if (c.type === 'cjunction') { const p = cleanParams('cjunction', c.params); return { ins: d.ins.slice(0, +p.ins), outs: d.outs }; }
+  if (c.type === 'sequencer') { const p = cleanParams('sequencer', c.params); return { ins: d.ins, outs: d.outs.slice(0, Math.max(2, Math.min(4, Math.round(+p.steps)))) }; }
   if (c.type === 'module' && c.ports) return { ins: c.ports.ins, outs: c.ports.outs };
   return { ins: d.ins, outs: d.outs }; }
 // cool pins: an Active Cooler's output, every pin on a Cooling Junction, and the cool input of a coolable part
-function isCoolPin(c, port) { return port === 'cool' || !!(c && c.type === 'cjunction'); }
+function isCoolPin(c, port) { return port === 'cool' || !!(c && (c.type === 'cjunction' || (c.type === 'heatsensor' && port === 'probe') || (c.type === 'cryolock' && port === 'lock'))); }
 // wires that carry logic signals: Finger Runes, signal-mode Trigger Runes and Charge Cell full pins, and gates fed only by those
 function signalWires(board, lib) {
   const b = lib ? flatten(board, lib) : cleanBoard(board), comps = {}; b.comps.forEach(c => comps[c.id] = c); const sig = new Set();
@@ -1011,7 +1085,7 @@ function run(board, pressed, ctx, lib) {
   // cooling networks: coolers, junctions and the parts they cool, joined by cool wires
   const coolAdj = {}; for (const w of wires) if (coolW(w) && isCoolPin(comps[w.to[0]], w.to[1])) { (coolAdj[w.from[0]] = coolAdj[w.from[0]] || []).push(w.to[0]); (coolAdj[w.to[0]] = coolAdj[w.to[0]] || []).push(w.from[0]); }
   const coolNet = id => { const seen = new Set([id]), st = [id]; while (st.length) { const u = st.pop(); for (const v of coolAdj[u] || []) if (!seen.has(v)) { seen.add(v); st.push(v); } }
-    const all = [...seen].map(x => comps[x]); return { ids: [...seen].sort().join(','), coolers: all.filter(x => x.type === 'cooler'), junctions: all.filter(x => x.type === 'cjunction'), targets: all.filter(x => COOLABLE.includes(x.type)) }; };
+    const all = [...seen].map(x => comps[x]); return { ids: [...seen].sort().join(','), coolers: all.filter(x => x.type === 'cooler'), junctions: all.filter(x => x.type === 'cjunction'), targets: all.filter(x => COOLABLE.includes(x.type)), locks: all.filter(x => x.type === 'cryolock'), sensors: all.filter(x => x.type === 'heatsensor') }; };
   const chainIdx = id => { let n = 0, cur = id; for (let k = 0; k < 20; k++) { const w = (inW[cur] || []).find(x => x.to[1] === 'in' && x.from[1] === 'overflow' && comps[x.from[0]] && comps[x.from[0]].type === 'ccell'); if (!w) break; n++; cur = w.from[0]; } return n; };
   const coolOut = {};
   const coolCapOf = cc => coolOut[cc.id] != null ? coolOut[cc.id] : +cleanParams('cooler', cc.params).size;
@@ -1019,12 +1093,14 @@ function run(board, pressed, ctx, lib) {
   // stored charges keep the essence of whatever charged them (dragon systems, core sockets, cores upstream)
   const inheritEssence = (id, o) => {
         const seen = new Set(), stack = [id];
-        while (stack.length) { const cur = stack.pop(); for (const w of inW[cur] || []) { const u = w.from[0]; if (seen.has(u)) continue; seen.add(u); stack.push(u);
+        while (stack.length) { const cur = stack.pop(); for (const w of inW[cur] || []) { if (coolW(w)) continue; const u = w.from[0]; if (seen.has(u)) continue; seen.add(u); stack.push(u);
           const uc = comps[u], up = cleanParams(uc.type, uc.params);
           if (isDragon(uc.type)) { const at = ATTUNE[uc.type]; if (!o.el.includes(ATT_EL[at])) o.el.push(ATT_EL[at]); o.attune = o.attune || at; o.mods.draconic = uc.type; }
           if (uc.type === 'attuner' && !o.el.includes(up.el)) o.el.push(up.el);
           if (uc.type === 'core' && up.el !== 'none' && !o.el.includes(up.el)) o.el.push(up.el); } }
   };
+  // a Cryo Lock counts as running when frozen mana reaches its in pin (a Venting System upstream)
+  const lockReady = lid => { const seen = new Set(), stack = [lid]; while (stack.length) { const cur = stack.pop(); for (const w of inW[cur] || []) { if (coolW(w)) continue; const u = w.from[0]; if (seen.has(u)) continue; seen.add(u); if (comps[u] && comps[u].type === 'venting') return true; stack.push(u); } } return false; };
   // charge rules (Charge Slot "Releases", Trigger Rune "Charges used"): take a set number from the stored charges
   const takeCharges = (o, use) => { const from = Object.assign({}, o.chargeFrom || {}), res = {}; let left = use;
     while (left > 0) { const k = Object.keys(from).sort((a, b) => from[b] - from[a])[0]; if (!k || from[k] <= 0) break; from[k]--; res[k] = (res[k] || 0) + 1; left--; }
@@ -1127,7 +1203,7 @@ function run(board, pressed, ctx, lib) {
         const fr = x => x < 1 ? String(+x.toFixed(3)) : fmt(x);
         costs.push({ id, label: `Cast Clock: ${spellAfter ? SPELLS[spellAfter].name : 'pulse'} every ${dur(iv)}`, rate, every: iv });
         if (s.kind === 'charge' && s.regen !== Infinity && !s.bank && (s.regen || 0) + 1e-9 < rate) { st.state = 'fail'; st.note = `Gathers ${fmt(sp)} SP every ${dur(iv)} (${fr(rate)} mana/s), but the line only gives ${fr(s.regen || 0)} mana/s`; warns.push({ id, msg: `Cast Clock (${spellAfter ? SPELLS[spellAfter].name : 'pulse'}): ${st.note}. It casts late or not at all`, issue: true }); break; }
-        const demandSrc = Object.keys(s.src || {}).some(k => comps[k] && ['modin', 'battery', 'grid', 'latch', 'relay'].includes(comps[k].type));
+        const demandSrc = !!s.smart || Object.keys(s.src || {}).some(k => comps[k] && ['modin', 'battery', 'grid', 'latch', 'relay'].includes(comps[k].type));
         if (s.kind === 'charge' && s.regen !== Infinity && !s.bank && !demandSrc && (!s.bleed || s.bleedSplit) && (s.regen || 0) > rate * 1.01 + 1e-9) {
           st.warn = s.bleedSplit ? `A Splitter after the Bleed Ground fixes this branch at ${fr(s.regen)} mana/s, but the clock only uses ${fr(rate)} mana/s: the extra ${fr(s.regen - rate)} mana/s turns to heat. Put a Bleed Ground on this branch, or feed the clocks from a Mana Cell`
             : `Receives ${fr(s.regen)} mana/s but only uses ${fr(rate)} mana/s: the extra ${fr(s.regen - rate)} mana/s turns to heat until it cracks. Fit a Bleed Ground before it, or feed it from a Mana Cell`;
@@ -1181,6 +1257,90 @@ function run(board, pressed, ctx, lib) {
         if (!fill && !coreSP) { st.state = 'fail'; st.note = 'Nothing charges this cell'; break; }
         out.out = pass(o); break;
       }
+      case 'heatsensor': {
+        const net = coolNet(id), lim = +p.at; let hi = 0, hot;
+        if (ctx.live && ctx.live.heat) { for (const t of net.targets) hi = Math.max(hi, ctx.live.heat[t.id] || 0); hot = hi + 1e-9 >= lim; }
+        else hot = !!(ctx.hot && ctx.hot[id]);
+        if (!net.targets.length) st.warn = 'Not attached: wire a Cooling Junction or Active Cooler output into its probe pin, on the same cooling line as the parts to watch';
+        if (hot) { out.hot = pass(sig(0, id, 'logic')); st.note = ctx.live && ctx.live.heat ? `Hot: ${Math.round(hi)} heat (signals at ${lim})` : `Treated as hot (set under Situation): signals at ${lim} heat`; }
+        else { st.state = 'off'; st.note = ctx.live && ctx.live.heat ? `Cool: ${Math.round(hi)} heat, signals at ${lim}` : `Signals when a part on its cooling line reaches ${lim} heat`; }
+        break;
+      }
+      case 'delay': { const s = one('in'); if (!powered(s)) break; const w = +p.wait; const o = clone(s); o.delay = (s.delay || 0) + w;
+        o.notes = (s.notes || []).concat(`Delayed: goes off ${w % 6 === 0 && w < 60 ? (w / 6) + ' round' + (w === 6 ? '' : 's') : dur(w)} after activation.`);
+        out.out = pass(o); st.note = `Passes it on ${dur(w)} later`; break; }
+      case 'counter': {
+        const s = one('in'), r = one('reset'), N = +p.every;
+        if (powered(r)) { st.state = 'off'; st.reset = true; st.note = 'Reset: the count starts again'; break; }
+        if (!powered(s)) break; st.counted = true;
+        const n = ctx.live && ctx.live.counts ? (ctx.live.counts[id] || 0) : null;
+        if (n == null) { const o = clone(s); o.notes = (s.notes || []).concat(`Counter: only every ${ORD[N] || N + 'th'} activation gets through (this shows that one).`); out.out = pass(o); st.note = `Lets through every ${ORD[N] || N} activation`; break; }
+        const k = (n % N) + 1;
+        if (k === N) { out.out = pass(clone(s)); st.note = `Activation ${k} of ${N}: lets it through`; } else { st.state = 'off'; st.note = `Activation ${k} of ${N}: holds it back`; }
+        break;
+      }
+      case 'sequencer': {
+        const s = one('in'), r = one('reset'), outs = pinsOf(c).outs, n = outs.length;
+        if (powered(r)) { st.state = 'off'; st.reset = true; st.note = 'Reset: the next activation goes to a'; break; }
+        if (!powered(s)) break; st.counted = true;
+        const k = ((ctx.live && ctx.live.seq ? ctx.live.seq[id] : 0) || 0) % n;
+        const o = clone(s); o.notes = (s.notes || []).concat(`Sequencer: step ${k + 1} of ${n} (output ${outs[k]}); the next activation goes to ${outs[(k + 1) % n]}.`);
+        out[outs[k]] = pass(o); st.note = `Step ${k + 1} of ${n}: out through ${outs[k]}`; break;
+      }
+      case 'breaker': {
+        const s = one('in'); if (!powered(s)) break; const rs = dur(+p.reset);
+        if (ctx.live && ctx.live.tripped && ctx.live.tripped[id]) { st.state = 'off'; st.note = `Tripped: resets ${rs} after it tripped`; break; }
+        if (s.kind === 'data') { out.out = pass(clone(s)); break; }
+        const line = s.kind === 'charge' ? s.regen : 0;
+        if (s.kind === 'pulse' && s.mana > +p.pulse + 1e-9) { st.state = 'off'; st.tripped = true; st.note = `Tripped: the ${fmt(s.mana)} SP pulse is over its ${p.pulse} SP limit. Nothing is damaged; it resets after ${rs}`; break; }
+        if (s.kind === 'charge' && line > +p.line + 1e-9) { st.state = 'off'; st.tripped = true; st.note = `Tripped: the line carries ${line === Infinity ? 'unlimited' : fmt(line)} mana/s, over its ${p.line} mana/s limit. It resets after ${rs}, then trips again while the line stays this strong`; st.warn = st.note; break; }
+        out.out = pass(clone(s)); st.note = 'Closed: within its limits'; break;
+      }
+      case 'smartsplit': {
+        const s = one('in'); if (!powered(s)) break;
+        if (s.kind === 'data') { st.state = 'fail'; st.note = 'Carries ID data, not mana'; break; }
+        const net = coolNet(id), pool = coolPool(net);
+        if (s.kind === 'charge') {
+          const a = clone(s), b = clone(s); a.smart = b.smart = true;
+          if (p.mode === 'a') b.notes = (s.notes || []).concat('Smart Splitter: this branch only gets what branch a leaves.');
+          out.a = pass(a); out.b = pass(b);
+          const heat = s.regen === Infinity ? Infinity : SMART_HEAT * (s.regen || 0);
+          st.note = (p.mode === 'a' ? 'Feeds a first, the rest to b' : 'Shares the line by what each branch needs') + (heat > 0 && heat !== Infinity ? `; up to ${fr3(heat)} heat/s while routing` : '');
+          if (heat === Infinity) { st.state = 'fail'; st.note = 'A Grid Tap gives it no limit to route, so the heat cracks it: feed it a measured line'; warns.push({ id, msg: `Smart Splitter: ${st.note}`, issue: true }); break; }
+          if (heat > 1e-9 && pool + 1e-9 < heat) { st.warn = pool > 0 ? `Makes up to ${fr3(heat)} heat/s but its cooling only removes ${fmt(pool)}/s: cracks in about ${dur(CRACK_AT / (heat - pool))} at full flow` : `Makes up to ${fr3(heat)} heat/s at full flow and nothing cools it: cracks in about ${dur(CRACK_AT / heat)}. Wire an Active Cooler to its cool pin`; warns.push({ id, msg: `Smart Splitter: ${st.warn}`, issue: pool <= 0 && heat >= 0.5 }); }
+        } else {
+          if (p.mode === 'a') { out.a = pass(clone(s)); st.note = 'A pulse goes to a'; }
+          else { out.a = pass(scale(s, 0.5)); out.b = pass(scale(s, 0.5)); st.note = 'A pulse is shared evenly'; }
+          st.note += `; each pulse makes ${fmt(SMART_HEAT * s.mana * MANA_PER_SP)} heat`;
+        }
+        break;
+      }
+      case 'cryolock': {
+        const s = one('in'), net = coolNet(id), cells = net.targets.filter(t => t.type === 'ccell');
+        if (!cells.length) st.warn = 'Not attached: wire its lock pin to a Charge Cell\'s cool pin, or into a Cooling Junction that reaches the cells';
+        if (!powered(s) || s.kind === 'data') { st.state = 'off'; st.note = 'No frozen mana: it needs a steady line from a Venting System'; break; }
+        if (s.attune !== 'frozen') { st.state = 'fail'; st.note = `Runs only on frozen mana, from a Venting System${s.attune ? `: ${s.attune} mana does nothing here` : ''}`; warns.push({ id, msg: `Cryo Lock: ${st.note}`, issue: true }); break; }
+        if (s.kind !== 'charge') { st.state = 'fail'; st.note = `Needs a steady line of frozen mana (${CRYO_DRAW} mana/s), not a pulse`; warns.push({ id, msg: `Cryo Lock: ${st.note}`, issue: true }); break; }
+        const supply = s.regen === Infinity ? Infinity : (s.regen || 0);
+        if (supply + 1e-9 < CRYO_DRAW && !(s.bank > 0)) { st.state = 'fail'; st.note = `Needs ${CRYO_DRAW} mana/s of frozen mana, but the line only supplies ${fr3(supply)} mana/s`; warns.push({ id, msg: `Cryo Lock: ${st.note}`, issue: true }); break; }
+        costs.push({ id, label: 'Cryo Lock', rate: CRYO_DRAW });
+        st.note = `Holds the attuned charges in ${cells.length} Charge Cell${cells.length === 1 ? '' : 's'} steady · ${CRYO_DRAW} mana/s`; break;
+      }
+      case 'warmsup': case 'coolsup': {
+        const s = one('in'); if (!powered(s)) break; const warm = c.type === 'warmsup', want = warm ? 'heated' : 'frozen', nm = COMP[c.type].name;
+        if (s.kind === 'data') { st.state = 'fail'; st.note = 'Carries ID data, not mana'; break; }
+        if (s.attune && s.attune !== want) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't run it: it takes ${want} or plain mana`; warns.push({ id, msg: `${nm}: ${st.note}`, issue: true }); break; }
+        const draw = s.attune ? SUPPORT_DRAW.attuned : SUPPORT_DRAW.plain;
+        if (s.kind !== 'charge') { st.state = 'fail'; st.note = `Draws ${draw} mana/s while it runs, so it needs a steady line (a crystal, cell or relay), not a pulse`; warns.push({ id, msg: `${nm}: ${st.note}`, issue: true }); break; }
+        const supply = s.regen === Infinity ? Infinity : (s.regen || 0);
+        if (supply + 1e-9 < draw && !(s.bank > 0)) { st.state = 'fail'; st.note = `Needs ${draw} mana/s, but the line only supplies ${fr3(supply)} mana/s`; warns.push({ id, msg: `${nm}: ${st.note}`, issue: true }); break; }
+        costs.push({ id, label: `${nm} (${s.attune || 'plain'} mana)`, rate: draw });
+        results.push({ ok: true, kind: 'support', emitter: id, src: Object.keys(s.src), trace: s.trace.concat(id), warn: [], spellCost: 0, mana: 0,
+          lines: [`Runs on ${s.attune ? want : 'plain'} mana at ${draw} mana/s${s.attune ? '' : ` (${want} mana would cost a third as much)`}.`],
+          title: nm, text: warm ? 'Keeps the wearer warm while it runs: they are comfortable in extreme cold, down to arctic conditions, and automatically succeed on saving throws against extreme cold.' : 'Keeps the wearer cool while it runs: they are comfortable in extreme heat, such as deserts and volcanic ground, and automatically succeed on saving throws against extreme heat.',
+          outcome: { ok: true, msg: 'Active while powered.' } });
+        st.note = `${s.attune ? want[0].toUpperCase() + want.slice(1) : 'Plain'} mana · ${draw} mana/s`; break;
+      }
       case 'phial': {
         const s = one('in'); if (!powered(s)) break; const draw = PHIAL_DRAW[+p.score] || 0.1;
         if (s.kind === 'data') { st.state = 'fail'; st.note = 'Carries ID data, not mana: a Phial needs a steady supply of mana'; break; }
@@ -1193,7 +1353,7 @@ function run(board, pressed, ctx, lib) {
       }
       case 'concussion': {
         const s = one('in'); if (!powered(s) || s.kind === 'data') break;
-        if (s.attune && !ATT_RUNES[s.attune].includes('concussion')) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP['concussion'].name}: its only output is a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
+        if (s.attune && !ATT_RUNES[s.attune].includes('concussion')) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP['concussion'].name}: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
         if (s.spell) { st.state = 'fail'; st.note = 'Line already carries a spell pattern'; break; }
         if (!s.charges) { st.state = 'fail'; st.note = 'No stored charge reaches the rune (wire a Charge Slot into it)'; break; }
         const o = clone(s); o.spell = 'concussion'; out.out = pass(o); break;
@@ -1220,6 +1380,9 @@ function run(board, pressed, ctx, lib) {
         if (ctx.live && ctx.live.store && ctx.live.store[id] != null) { full = ctx.live.store[id] >= C * MANA_PER_SP - 1e-6; known = true; }
         else if (ctx.charges != null && ctx.charges !== '') { full = chainIdx(id) < +ctx.charges; known = true; }
         sources[id] = { kind: 'slot', size: C, max: 1, charges: full ? 1 : 0 };
+        { const ess = { el: [], mods: {} }; inheritEssence(id, ess);
+          if (ess.attune) { const locked = coolNet(id).locks.some(l => lockReady(l.id));
+            if (locked) st.locked = ess.attune; else { st.unstable = ess.attune; st.warn = `Holds ${ess.attune} mana, which is unstable: a stored charge leaks away ${dur(UNSTABLE_AFTER)} after the cell fills. A Cryo Lock on its cool line holds it`; } } }
         const sIn = one('in');
         if (sIn && sIn.kind === 'pulse' && sIn.mana > 0) {
           const ovf = (outW[id] || []).some(w => w.from[1] === 'overflow');
@@ -1262,7 +1425,7 @@ function run(board, pressed, ctx, lib) {
       }
       case 'discharge': case 'frostrune': case 'flamerune': {
         const s = one('in'); if (!powered(s) || s.kind === 'data') break;
-        if (s.attune && !ATT_RUNES[s.attune].includes(c.type)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP[c.type].name}: its only output is a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
+        if (s.attune && !ATT_RUNES[s.attune].includes(c.type)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP[c.type].name}: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
         if (s.spell && !(SPELLS[s.spell] && SPELLS[s.spell].projectile)) { st.state = 'fail'; st.note = `${SPELLS[s.spell].name} can't be used as a projectile`; break; }
         if (!s.charges) { st.state = 'fail'; st.note = 'No stored charge reaches the rune (wire a Charge Slot into it)'; break; }
         if (c.type === 'discharge' && s.attune !== 'charged') { st.state = 'fail'; st.note = 'A Discharge Rune only takes charged mana (fill its Charge Slot through a Discharge System)'; warns.push({ id, msg: st.note, issue: true }); break; }
@@ -1290,7 +1453,7 @@ function run(board, pressed, ctx, lib) {
       case 'finger': { if (ctx.fingers && ctx.fingers[id]) { const o = sig(0, id, 'logic'); out.out = pass(o); st.note = 'Held'; } else { st.state = 'off'; st.note = 'Not held'; } break; }
       case 'enable': { const s = one('in'), en = one('en'); if (!powered(s)) break; if (!powered(en)) { st.state = 'off'; st.note = 'Shut: no signal on its en pin'; break; } const o = clone(s); out.out = pass(o); st.note = 'Open: en is live'; break; }
       case 'sigswitch': { if (!pressed || !pressed[id]) { st.state = 'off'; st.note = 'Not activated'; break; } const o = sig(0, id, 'logic'); o.trigger = p.trigger; out.out = pass(o); st.note = 'Sends a signal'; break; }
-      case 'switch': {
+      case 'switch': case 'smarttrig': {
         const s = one('in'); if (!powered(s)) break; if (!pressed || !pressed[id]) { st.state = 'off'; st.note = 'Not activated'; break; }
         const o = clone(s); o.trigger = p.trigger;
         const lim = p.limit && p.limit !== 'all' ? +p.limit : 0;
@@ -1322,7 +1485,7 @@ function run(board, pressed, ctx, lib) {
           break;
         }
         if (s.spell) { st.state = 'fail'; st.note = `Already carrying ${SPELLS[s.spell].name}; two matrices in a row clash`; break; }
-        if (s.attune && !ATT_SPELLS[s.attune].includes(SPELLS[p.spell].dtype)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't shape a spell: its only output is a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: `${SPELLS[p.spell].name} matrix: ${st.note}`, issue: true }); break; }
+        if (s.attune && !ATT_SPELLS[s.attune].includes(SPELLS[p.spell].dtype)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't shape a spell: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: `${SPELLS[p.spell].name} matrix: ${st.note}`, issue: true }); break; }
         const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; } o.spell = p.spell; out.out = pass(o); break;
       }
       case 'organ': case 'venting': case 'ignition': {
@@ -1368,11 +1531,13 @@ function run(board, pressed, ctx, lib) {
         const s = one('in'); const cap = Math.max(0.5, +p.size || 1); const net = coolNet(id);
         if (!net.targets.length) st.warn = 'Not attached: wire its cool pin to the cool pin of the part it should cool, or to a Cooling Junction';
         if (!powered(s) || s.kind === 'data') { st.state = 'off'; st.note = 'No power: a cooler needs mana to run'; coolOut[id] = 0; break; }
-        if (s.attune) { st.state = 'fail'; st.note = `Runs on plain mana only: ${s.attune} mana cannot power it (feed it from before the dragon system)`; warns.push({ id, msg: `Active Cooler: ${st.note}`, issue: true }); coolOut[id] = 0; break; }
-        const supply = s.kind === 'charge' ? (s.regen === Infinity ? Infinity : (s.regen || 0)) : Infinity;
-        const can = Math.min(cap, supply); coolOut[id] = can;
+        if (s.attune && s.attune !== 'frozen') { st.state = 'fail'; st.note = `Runs on plain or frozen mana only: ${s.attune} mana cannot power it (feed it from before the dragon system)`; warns.push({ id, msg: `Active Cooler: ${st.note}`, issue: true }); coolOut[id] = 0; break; }
+        const fz = s.attune === 'frozen'; st.frozen = fz;
+        const supply = s.kind === 'charge' ? (s.regen === Infinity ? Infinity : (s.regen || 0) * (fz ? 3 : 1)) : Infinity;
+        const can = Math.min(fz ? cap * 2 : cap, supply); coolOut[id] = can;
         const o = sig(0, id, 'cool'); o.cool = can; o.coolPulse = s.kind !== 'charge'; out.cool = pass(o);
         st.note = s.kind === 'charge' ? `Can remove ${fmt(can)} heat/s` + (supply < cap ? ` (its ${fmt(supply)} mana/s power line limits it below its ${fmt(cap)} heat/s size)` : '') : `Runs on bursts: removes up to ${fmt(cap)} heat/s while powered`;
+        if (fz) st.note += ' · frozen coolant: twice its size, and each mana removes 3 heat';
         if (net.junctions.length) st.note += ` · shared through ${net.junctions.length === 1 ? 'a Cooling Junction' : net.junctions.length + ' Cooling Junctions'} with ${net.targets.length} part${net.targets.length === 1 ? '' : 's'}`;
         break;
       }
@@ -1386,7 +1551,7 @@ function run(board, pressed, ctx, lib) {
       case 'attuner': { const s = one('in'); if (!powered(s)) break; const o = clone(s); if (!o.el.includes(p.el)) o.el.push(p.el); out.out = pass(o); break; }
       case 'resus': {
         const s = one('in'); if (!powered(s) || s.kind === 'data') break;
-        if (s.attune && !ATT_RUNES[s.attune].includes('resus')) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP['resus'].name}: its only output is a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
+        if (s.attune && !ATT_RUNES[s.attune].includes('resus')) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't power a ${COMP['resus'].name}: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: st.note, issue: true }); break; }
         if (s.spell) { st.state = 'fail'; st.note = 'Line already carries a spell pattern'; break; }
         const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; }
         const hasL = o.el.includes('lightning'), hasLife = o.el.includes('life');
@@ -1461,6 +1626,7 @@ function run(board, pressed, ctx, lib) {
             const s = s0.kind === 'charge' ? Object.assign(clone(s0), { kind: 'pulse', mana: 1 }) : s0;
             const r = resolve(s, c, p, ctx, lib, board);
             r.emitter = id; r.trace = s.trace.concat(id); r.src = Object.keys(s.src);
+            if (s0.notes && s0.notes.length) { r.lines = (r.lines || []).concat(s0.notes); if (s0.delay) r.delay = s0.delay; }
             if (r.ok && r.sustain) costs.push({ id: r.sustain.coil, label: `Sustain Coil: ${SPELLS[r.spell].name} every ${dur(r.sustain.every)}`, rate: r.sustain.rate });
             results.push(r);
             if (!r.ok) { st.state = 'fail'; st.note = r.fail; }
@@ -1601,7 +1767,7 @@ function resolve(s, comp, p, ctx, lib, board) {
       return R;
     }
     if (comp.type === 'display') return fail('A Display Crystal needs ID data from an ID Rune to show anything; raw mana does nothing');
-    if (s.attune) return fail(`${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't be let out raw: its only output is a ${ATT_OUT[s.attune]}`);
+    if (s.attune) return fail(`${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't be let out raw: it can only feed a ${ATT_OUT[s.attune]}`);
     if (mana <= 0) return fail('No mana reaches the emitter');
     if (comp.type === 'shock' && s.el.includes('lightning')) { R.title = 'Static snap'; R.text = `Releases ${fmt(mana)} SP as a harmless static snap. There is no rune pattern to shape it.`; return R; }
     R.title = 'Raw discharge'; R.text = `${fmt(mana)} SP sputters out as sparks. There is no spell pattern; add a Spell Matrix.`; R.warn.push('Unshaped mana'); return R;
@@ -1868,6 +2034,7 @@ function Live(board, ctx, lib) {
   this.lib = lib || []; this.starved = {};
   this.board = flatten(board, this.lib); this.ctx = cleanCtx(ctx);
   this.used = { run: 0, cast: 0, wielder: 0, free: 0 };   // mana spent: running parts, spells from stored mana, and SP the wielder paid
+  this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.frozenCool = {};
   this.t = 0; this.dragonHeat = {}; this.cooled = {}; this.cooledBy = {}; this.phase = {}; this.fires = {}; this.lastFire = {}; this.runT = {}; this.held = {}; this.dropped = {}; this.upkeepPaid = {}; this.lastAdd = {}; this.store = {}; this.heat = {}; this.cracked = {}; this.flow = {}; this.inRate = {}; this.vent = {}; this.hotRate = {};
   for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = +p.grade * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
 }
@@ -1875,7 +2042,8 @@ Live.prototype.capacity = function (c) { const p = cleanParams(c.type, c.params)
 Live.prototype.graph = function () {
   // running costs of clocks and modules come from a static run of the board
   this.rate = {}; this.starved = this.starved || {}; this.items = {}; this.up = {}; this.spellOf = {}; this.autoHold = {};
-  try { const r = run(this.board, {}, Object.assign({}, this.ctx), this.lib); for (const x of r.costs) if (x.id) { const c = this.board.comps.find(q => q.id === x.id); if (c && (c.type === 'clock' || c.type === 'module' || c.type === 'coil' || c.type === 'phial')) this.rate[x.id] = (this.rate[x.id] || 0) + x.rate; if (c && c.type === 'module') this.items[x.id] = x.items || []; }
+  try { const r = run(this.board, {}, Object.assign({}, this.ctx), this.lib); for (const x of r.costs) if (x.id) { const c = this.board.comps.find(q => q.id === x.id); if (c && (c.type === 'clock' || c.type === 'module' || c.type === 'coil' || c.type === 'phial' || c.type === 'warmsup' || c.type === 'coolsup' || c.type === 'cryolock')) this.rate[x.id] = (this.rate[x.id] || 0) + x.rate; if (c && c.type === 'module') this.items[x.id] = x.items || []; }
+    this.unstable = {}; this.frozenCool = {}; for (const [cid, st] of Object.entries(r.status)) { if (st.unstable) this.unstable[cid] = st.unstable; if (st.frozen) this.frozenCool[cid] = true; }
     for (const [cid, st] of Object.entries(r.status)) if (st.up != null) { this.up[cid] = st.up; this.spellOf[cid] = st.spell; if (st.autoHold) this.autoHold[cid] = true; } } catch (e) {}
   const b = cleanBoard(this.board), comps = {}; b.comps.forEach(c => comps[c.id] = c);
   this.crystal = firstCrystal(b);
@@ -1904,10 +2072,11 @@ Live.prototype.step = function (dt) {
     const childDem = port => kids(id, port).reduce((a, w) => a + (dem[w.to[0]] || 0), 0);
     let v = 0;
     if (this.cracked[id]) v = 0;
+    else if (t === 'breaker' && this.tripT[id] != null && this.t - this.tripT[id] < +p.reset) v = 0;
     else if (t === 'cap' || t === 'battery' || t === 'slot' || t === 'ccell') v = Math.max(0, this.capacity(c) - this.store[id]) / dt;
     else if (t === 'bleed') v = childDem();
     else if (isDragon(t)) v = childDem('out') / (QMULT[p.quality] || 8);
-    else if (t === 'cooler') { const tg = coolT[id] || []; v = tg.some(u => (this.heat[u] || 0) > 1e-9 || (this.dragonHeat[u] || 0) > 1e-9) ? (+p.size || 1) : 0; }
+    else if (t === 'cooler') { const tg = coolT[id] || []; v = tg.some(u => (this.heat[u] || 0) > 1e-9 || (this.dragonHeat[u] || 0) > 1e-9) ? (+p.size || 1) * (this.frozenCool[id] ? 2 / 3 : 1) : 0; }
     else if (t === 'matrix') v = kids(id).some(w => w.to[1] === 'set') ? 0 : 1e6;
     else if (isTrig(t) || COMP[t].emitter || ['router', 'sorter', 'sigmatch', 'matrix', 'resus', 'discharge', 'frostrune', 'flamerune', 'and', 'concussion'].includes(t)) v = 0;
     else if (t === 'lock') v = ctx.bonded ? childDem() : 0;
@@ -1958,16 +2127,23 @@ Live.prototype.step = function (dt) {
         this.fillT = this.fillT || {}; const win = Object.keys(this.fillT).filter(k => k !== id && this.t - this.fillT[k] < 6 && !this.cracked[k]);
         if (win.length) { const h = MULTI_HEAT * win.length; for (const k of win) this.heat[k] = (this.heat[k] || 0) + MULTI_HEAT; extra += h; this.multiHeat = { t: this.t, n: win.length + 1, heat: h, ids: win.concat(id) }; }
         this.fillT[id] = this.t; }
-      if ((t === 'slot' || t === 'ccell') && p.decay && p.decay !== 'none' && this.store[id] > 0 && this.t - (this.lastAdd[id] || 0) > +p.decay) this.store[id] = 0; }
+      if (t === 'ccell' && take > 1e-9) this.lastAdd[id] = this.t;
+      if ((t === 'slot' || t === 'ccell') && p.decay && p.decay !== 'none' && this.store[id] > 0 && this.t - (this.lastAdd[id] || 0) > +p.decay) this.store[id] = 0;
+      if (t === 'ccell' && this.unstable[id] && this.store[id] > 0 && this.t - (this.lastAdd[id] || 0) > UNSTABLE_AFTER) { this.store[id] = 0; this.leaked = this.leaked || {}; this.leaked[id] = this.t; } }
     else if (t === 'battery') {
       const room = this.capacity(c) - this.store[id]; const take = Math.min(room, I); this.store[id] += take; extra = I - take;
       const want = kids(id, 'out').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0);
       const out = Math.min(this.store[id], +p.flow * dt, want * dt); this.store[id] -= out; send(id, 'out', out, true);
     }
     else if (isDragon(t)) { const mult = QMULT[p.quality] || 8; send(id, 'out', I * mult); extra = heatShare(p.quality) * (mult - 1) * I; this.dragonHeat[id] = extra / dt; }
-    else if (t === 'cooler') { const tg = coolT[id] || []; const avail = tg.reduce((a, u) => a + (this.heat[u] || 0), 0); const r = Math.min((+p.size || 1) * dt, avail, I);
+    else if (t === 'cooler') { const fz = !!this.frozenCool[id]; const tg = coolT[id] || []; const avail = tg.reduce((a, u) => a + (this.heat[u] || 0), 0); const r = Math.min((+p.size || 1) * (fz ? 2 : 1) * dt, avail, I * (fz ? 3 : 1));
       for (const u of tg) { const take = r > 0 && avail > 0 ? r * (this.heat[u] || 0) / avail : 0; this.heat[u] = Math.max(0, (this.heat[u] || 0) - take); this.cooledBy[u] = (this.cooledBy[u] || 0) + take / dt; }
-      this.cooled[id] = r / dt; this.used.run += r; /* unused power is dumped harmlessly */ }
+      this.cooled[id] = r / dt; this.used.run += fz ? r / 3 : r; /* unused power is dumped harmlessly */ }
+    else if (t === 'smartsplit') {
+      const da = kids(id, 'a').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0) * dt, db = kids(id, 'b').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0) * dt;
+      let ga, gb; if (p.mode === 'a') { ga = Math.min(I, da); gb = Math.min(I - ga, db); } else { const tot = da + db; ga = tot > 0 ? Math.min(da, I * da / tot) : 0; gb = tot > 0 ? Math.min(db, I * db / tot) : 0; }
+      send(id, 'a', ga, true); send(id, 'b', gb, true); extra = (I - ga - gb) + SMART_HEAT * (ga + gb); }
+    else if (t === 'breaker') { if (I / dt > +p.line + 1e-9) this.tripT[id] = this.t; send(id, 'out', I, true); }
     else if (t === 'bleed') { const want = kids(id, 'out').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0); const pass = Math.min(I, want * dt); send(id, 'out', pass, true); this.vent[id] = (I - pass) / dt; }
     else if (t === 'lock' && !ctx.bonded) { extra = I; }
     else if (CONSUME[t] != null) { extra = Math.max(0, I - CONSUME[t] * dt); }
@@ -1987,10 +2163,15 @@ Live.prototype.step = function (dt) {
 };
 // Fire one trigger using the live charge; empties the capacitors and cores it drew from.
 Live.prototype.fire = function (swId, lib) {
-  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held } });
+  const tripped = {}; for (const k in this.tripT) { const c = this.board.comps.find(x => x.id === k); if (c && this.t - this.tripT[k] < +cleanParams('breaker', c.params).reset) tripped[k] = true; }
+  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped } });
   for (const id in this.cracked) if (this.cracked[id]) return { results: [{ ok: false, title: 'Cracked', fail: `${COMP[(this.board.comps.find(c => c.id === id) || {}).type || 'cap'].name} is cracked from heat. Reset the live run to repair it.` }], sources: {} };
   const an = analyse(this.board, ctx, lib);
   const f = an.fns.find(x => x.id === swId); if (!f) return null;
+  // counters and sequencers move on when this activation reached them; breakers remember when they tripped
+  for (const c of this.board.comps) { const st = f.run.status[c.id] || {}, ps = an.passive.status[c.id] || {};
+    if (c.type === 'counter' || c.type === 'sequencer') { const map = c.type === 'counter' ? this.counts : this.seq; if (st.reset) map[c.id] = 0; else if (st.counted && !ps.counted) map[c.id] = (map[c.id] || 0) + 1; }
+    if (c.type === 'breaker' && st.tripped) this.tripT[c.id] = this.t; }
   const before = Object.values(this.store).reduce((a, v) => a + (v || 0), 0);
   const pre = Object.assign({}, this.store);
   { const seenW = {}; for (const r of f.results) if (r.ok) for (const sid of r.src || []) { const so = f.run.sources[sid]; if (so && so.kind === 'wielder' && !seenW[sid]) { seenW[sid] = 1; if (so.spend <= 0.5) this.used.free += so.spend; else this.used.wielder += so.spend; } } }
@@ -2037,7 +2218,10 @@ function analyse(board, ctx, lib) {
   for (const sw of switches) {
     const p = cleanParams(sw.type, sw.params);
     const r = run(board, { [sw.id]: true }, ctx, lib);
-    const res = r.results.filter(x => !pkeys.has(keyOf(x)));
+    let res = r.results.filter(x => !pkeys.has(keyOf(x)));
+    // a Smart Trigger fires only when the whole cost is ready; otherwise it holds and nothing is spent
+    if (sw.type === 'smarttrig') { const short = res.find(x => (!x.ok && /\bonly\b|underpowered/i.test(x.fail || '')) || (x.warn || []).some(w => /^Only .* arrived/.test(w)) || x.chargeShort);
+      if (short) { r.held = true; res = [{ ok: false, held: true, title: 'Held back', fail: `Smart Trigger held back: ${short.fail || (short.warn || []).find(w => /^Only/.test(w)) || short.chargeShort}. Nothing was spent; it fires once the charge is ready.`, emitter: sw.id, src: [], trace: [] }]; } }
     if (!res.length) {
       const E = Object.entries(r.status), T = cid => (board.comps.find(x => x.id === cid) || {}).type;
       const quiet = n => !n || n === 'Not activated' || n === 'Not held' || /^Listening/.test(n);
@@ -2114,7 +2298,7 @@ function analyse(board, ctx, lib) {
   for (const w of (passive.warns || [])) if (w.issue && !issues.some(i => i.id === w.id && i.msg === w.msg)) issues.push({ id: w.id, msg: w.msg });
   { const sw = new Set(signalWires(board)); for (const w of board.wires) if (sw.has(w.id)) { const z = board.comps.find(c => c.id === w.to[0]); if (!z) continue; const ok = LOGIC_PINS[z.type]; if (ok === true || (ok && ok.includes(w.to[1])) || (z.type === 'enable')) continue;
       const m = `${COMP[z.type].name}: a signal wire goes into its ${w.to[1]} pin, but it needs mana. Use an Enable Gate to let the signal switch a power line`; if (!issues.some(i => i.msg === m)) issues.push({ id: z.id, msg: m }); } }
-  if (!board.comps.some(c => COMP[c.type] && COMP[c.type].emitter) && !board.comps.some(c => c.type === 'modout')) issues.push({ msg: 'No emitter: the mana has nowhere to come out' });
+  if (!board.comps.some(c => COMP[c.type] && COMP[c.type].emitter) && !board.comps.some(c => c.type === 'modout' || c.type === 'warmsup' || c.type === 'coolsup' || c.type === 'cryolock')) issues.push({ msg: 'No emitter: the mana has nowhere to come out' });
   if (!board.comps.some(c => COMP[c.type] && (COMP[c.type].cat === 'Power' || c.type === 'modin'))) issues.push({ msg: 'No power source' });
   const gp = board.comps.reduce((a, c) => a + partGp(c, lib), 0);
   const running = { total: passive.costs.reduce((a, x) => a + x.rate, 0), items: passive.costs, modules: passive.modules };
@@ -2130,8 +2314,9 @@ function analyse(board, ctx, lib) {
     agg(passive); for (const f of fns) agg(f.run);
     for (const i of issues) if (i.id && owner[i.id]) { i.inner = i.id; i.id = owner[i.id]; }
   }
+  const sensors = board.comps.filter(c => c.type === 'heatsensor').map(c => ({ id: c.id, at: +cleanParams('heatsensor', c.params).at, owner: owner[c.id] || null }));
   const fingers = board.comps.filter(c => c.type === 'finger').map(c => ({ id: c.id, label: (c.params && c.params.label) || 'Finger', owner: owner[c.id] || null }));
-  return { fns, issues, gp, passive, running, wireAtt, fingers, owner, flat: board };
+  return { fns, issues, gp, passive, running, wireAtt, fingers, sensors, owner, flat: board };
 }
 
 function sheetText(board, an) {

@@ -85,6 +85,16 @@ const S = {
   display: L('M2 12H8 M8 4H34V20H8Z M12 8H22 M12 12H30 M12 16H26'),
   antenna: L('M2 22H20V10 M13 3L20 10L27 3 M2 12H14')+L('M29 8a5 5 0 0 1 0 6 M32 5a9 9 0 0 1 0 12 M35 2.5a13 13 0 0 1 0 17'),
   uplink: L('M2 22H18V10 M11 3L18 10L25 3')+arrow(32,21,32,4)+L('M27 21H37'),
+  smarttrig: L('M2 12H12 M28 12H38 M13.5 11L26 3')+C(12,12,1.6,1)+C(28,12,1.6,1)+L('M15 18L18 21L25 14'),
+  heatsensor: L('M2 12H15.5 M24.5 12H38 M18 14.5V5a2 2 0 0 1 4 0V14.5')+C(20,17.5,3.6)+F('M19.2 8.5H20.8V16H19.2Z')+C(20,17.5,1.8,1),
+  delay: L('M2 12H13 M27 12H38 M14 3.5H26 M14 20.5H26 M15.5 3.5C15.5 9 20 10 20 12C20 14 15.5 15 15.5 20.5 M24.5 3.5C24.5 9 20 10 20 12C20 14 24.5 15 24.5 20.5')+F('M17 20.5L20 17L23 20.5Z'),
+  counter: L('M2 12H11 M29 12H38 M11 4H29V20H11Z M2 20H11 M15 8V16 M18 8V16 M21 8V16 M24 8V16 M13.5 14.5L25.5 9.5'),
+  sequencer: L('M2 12H10 M2 20H10 M10 3H30V21H10Z M30 12H34 M34 -3V27')+C(20,12,5)+L('M20 12L23.5 8.5')+C(20,12,1.2,1),
+  smartsplit: L('M2 12H14 M20 12L26 5H38 M20 12L26 19H38')+C(17,12,3.2)+F('M16 11H18V13H16Z'),
+  breaker: L('M2 12H10 M30 12H38 M11.4 11.2L27 5')+C(10,12,1.6,1)+C(30,12,1.6,1)+L('M16.5 19.5a4 4 0 1 0 6.5 -2.5')+F('M22 15L25.5 16.6L22.4 19.2Z'),
+  cryolock: L('M2 12H13 M27 12H38 M13 10H27V22H13Z M16 10V7a4 4 0 0 1 8 0V10 M20 12.5V19.5 M17 14.2L23 17.8 M23 14.2L17 17.8'),
+  warmsup: L('M2 12H13')+C(24,12,4.5)+L('M24 3V5 M24 19V21 M15 12H17 M31 12H33 M17.6 5.6L19 7 M29 17L30.4 18.4 M17.6 18.4L19 17 M29 7L30.4 5.6'),
+  coolsup: L('M2 12H13 M24 3V21 M16.2 7.5L31.8 16.5 M16.2 16.5L31.8 7.5 M21.5 4.5L24 7L26.5 4.5 M21.5 19.5L24 17L26.5 19.5'),
   mast: L('M14 22L20 2L26 22 M16 15H24 M17 9H23 M15 18L23 12 M25 18L17 12 M2 22H38')+L('M28 3a5 5 0 0 1 0 6 M31 1a9 9 0 0 1 0 10 M12 3a5 5 0 0 0 0 6 M9 1a9 9 0 0 0 0 10'),
 };
 const D = { in: [[2,12]], out: [[38,12]] };
@@ -93,13 +103,13 @@ const LEADS = {
 sigswitch: { out: [[38,12]] },   ccell: { out: [[38,4],[38,12],[38,20]] }, enable: { in: [[2,12],[2,20]], out: [[38,12]] }, finger: { out: [[38,12]] },
   splitter: { in: [[2,12]], out: [[38,5],[38,19]] }, merger: { in: [[2,5],[2,19]], out: [[38,12]] },
   and: { in: [[2,7],[2,17]], out: [[38,12]] }, or: { in: [[2,7],[2,17]], out: [[38,12]] }, not: { in: [[2,12],[2,20]], out: [[38,12]] }, xor: { in: [[2,7],[2,17]], out: [[38,12]] }, nand: { in: [[2,4],[2,12],[2,21]], out: [[38,21]] }, nor: { in: [[2,4],[2,12],[2,21]], out: [[38,21]] },
-  lock: { in: [[2,14]], out: [[38,14]] }, object: { in: [[2,14]], out: [[38,14]] },
+  lock: { in: [[2,14]], out: [[38,14]] }, counter: { in: [[2,12],[2,20]], out: [[38,12]] }, sequencer: { in: [[2,12],[2,20]], out: [[38,3],[38,9],[38,15],[38,21]] }, smartsplit: { out: [[38,5],[38,19]] }, warmsup: { in: [[2,12]] }, coolsup: { in: [[2,12]] }, object: { in: [[2,14]], out: [[38,14]] },
   encoder: { in: [[2,8],[2,16]], out: [[38,12]] }, router: { in: [[2,12]], out: [[38,7],[38,17]] }, sorter: { in: [[2,12]], out: [[38,7],[38,17]] },
   sigmatch: { in: [[2,8],[2,16]], out: [[38,7],[38,17]] }, receiver: { in: [[2,22]], out: [[38,22]] },
   antenna: { in: [[2,22],[2,12]] }, uplink: { in: [[2,22]] }, mast: { in: [[2,22]] },
   focus: { in: [[2,12]] }, barrel: { in: [[2,12]] }, line: { in: [[2,12]] }, cube: { in: [[2,12]] }, knuckle: { in: [[2,12]] }, ring: { in: [[2,12]] }, vent: { in: [[2,12]] }, gripframe: { in: [[2,12]] }, proto: { out: [[38,12]] }, relay: { in: [[2,5],[2,12],[2,19]], out: [[38,12]] }, inner: { in: [[2,12]] }, actuator: { in: [[2,12]] }, smallact: { in: [[2,12]] }, ward: { in: [[2,12]] }, module: { in: [[2,8],[2,16]], out: [[38,12]] }, modin: { out: [[38,12]] }, modout: { in: [[2,12]] }, latch: { in: [[2,5],[2,12],[2,19]], out: [[38,12]] }, frame: { in: [[2,12]] }, repair: { in: [[2,12]] }, blast: { in: [[2,12]] }, contact: { in: [[2,12]] }, shock: { in: [[2,12]] }, display: { in: [[2,12]] }, arrival: { in: [[2,12]] },
 };
-const COOLPIN = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell'];
+const COOLPIN = ['organ', 'venting', 'ignition', 'battery', 'cap', 'slot', 'ccell', 'smartsplit'];
 function leads(type) { const l = LEADS[type] || {}; return { in: COOLPIN.includes(type) ? [[2,12],[2,21.5]] : (l.in || D.in), out: l.out || D.out }; }
 const COOLMARK = L('M2 21.5H6.5 M9 19.5V23.5 M7.3 20.5L10.7 22.5 M10.7 20.5L7.3 22.5');
 const fn = function(type, w, h, extra){ const body = (S[type] || L('M10 4H30V20H10Z')) + (COOLPIN.includes(type) ? COOLMARK : '');
