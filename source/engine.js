@@ -250,8 +250,11 @@ function registerSpells(list) {
     if (BUILTIN[o.id]) { seen.add(o.id); SPELLS[o.id] = applyEdit(o.id, o); out.push(o); continue; }
     if (SPELLS[o.id]) continue; seen.add(o.id); SPELLS[o.id] = spellFrom(o); out.push(o); }
   SPELL_ORDER.length = 0; for (const k of Object.keys(SPELLS)) if (!SPELLS[k].rune) SPELL_ORDER.push(k);
-  COMP.matrix.params.spell.def = SPELLS.firebolt ? 'firebolt' : SPELL_ORDER[0] || 'firebolt';
-  const opts = COMP.matrix.params.spell.opts; opts.length = 0; for (const k of SPELL_ORDER) opts.push([k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`]);
+  { const lv = SPELL_ORDER.filter(k => SPELLS[k].lvl > 0), ct = SPELL_ORDER.filter(k => !SPELLS[k].lvl);
+    COMP.matrix.params.spell.def = SPELLS.magicmissile && SPELLS.magicmissile.lvl > 0 ? 'magicmissile' : lv[0] || 'magicmissile';
+    const o1 = COMP.matrix.params.spell.opts; o1.length = 0; for (const k of lv) o1.push([k, `${SPELLS[k].name} (${ORD[SPELLS[k].lvl]})`]);
+    COMP.cmatrix.params.spell.def = SPELLS.firebolt && !SPELLS.firebolt.lvl ? 'firebolt' : ct[0] || 'firebolt';
+    const o2 = COMP.cmatrix.params.spell.opts; o2.length = 0; for (const k of ct) o2.push([k, SPELLS[k].name]); }
   return out;
 }
 // every spell for the Spells menu: built-in (edited or not) and added
@@ -387,7 +390,9 @@ const COMP = {
   lock: { cat: 'Logic', name: 'Signature Lock', tag: 'SIGLOCK', ins: ['in'], outs: ['out'], gp: 15, params: {} },
   // ---- spell
   matrix: { cat: 'Spell', name: 'Spell Matrix', tag: 'MATRIX', ins: ['in'], outs: ['out'], gp: 30,
-    params: { spell: P('Engraved spell', 'select', 'firebolt', SPELL_ORDER.map(k => [k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`])),
+    params: { spell: P('Engraved spell', 'select', 'magicmissile', SPELL_ORDER.filter(k => SPELLS[k].lvl > 0).map(k => [k, `${SPELLS[k].name} (${ORD[SPELLS[k].lvl]})`])) } },
+  cmatrix: { cat: 'Spell', name: 'Cantrip Matrix', tag: 'CANTRIP', ins: ['in'], outs: ['out'], gp: 30,
+    params: { spell: P('Engraved cantrip', 'select', 'firebolt', SPELL_ORDER.filter(k => !SPELLS[k].lvl).map(k => [k, SPELLS[k].name])),
       ctier: P('Cantrip pattern', 'select', '0', CANTRIP_PATTERNS.map((n, i) => [String(i), n])) } },
   attuner: { cat: 'Spell', name: 'Core Socket', tag: 'SOCKET', ins: ['in'], outs: ['out'], gp: 12,
     params: { el: P('Socketed core', 'select', 'lightning', coreEl.slice(1)) } },
@@ -687,8 +692,13 @@ const INFO = {
   },
   matrix: {
     short: "Shapes mana into the engraved spell.",
-    desc: "The engraved spell pattern: mana passing through takes the spell's shape, and the more mana that reaches it, the higher the level it is cast at. It holds nothing, so it needs the spell's full cost in one pulse; a steady line with nothing to pulse it overloads it and builds heat. Attuned mana cannot shape a spell. Higher-level spells cost more to engrave. A damage cantrip grows with the mana it gets only as far as its engraved pattern allows: Basic (as a 1st-level caster, 30 gp), Refined (up to 5th, 150 gp), Master (up to 11th, 600 gp) or Grand (up to 17th, 2,400 gp). Mana past that is spare and turns to heat.",
+    desc: "The engraved spell pattern: mana passing through takes the spell's shape, and the more mana that reaches it, the higher the level it is cast at. It holds nothing, so it needs the spell's full cost in one pulse; a steady line with nothing to pulse it overloads it and builds heat. Attuned mana cannot shape a spell. Higher-level spells cost more to engrave. Cantrips go in a Cantrip Matrix instead.",
     pins: {"in": "A pulse carrying the spell's full cost.", "out": "The spell, ready for a modifier or emitter."},
+  },
+  cmatrix: {
+    short: "Shapes mana into the engraved cantrip.",
+    desc: "The engraved cantrip pattern: mana passing through takes the cantrip's shape. A damage cantrip grows with the mana it gets, like a caster of higher level, but only as far as its engraved pattern allows: Basic (as a 1st-level caster, 30 gp), Refined (up to 5th, 150 gp), Master (up to 11th, 600 gp) or Grand (up to 17th, 2,400 gp). Mana past that limit is spare and turns to heat. Other cantrips always cost 0.5 SP. Like a Spell Matrix it holds nothing, so it needs its whole cost in one pulse, and attuned mana cannot shape it.",
+    pins: {"in": "A pulse carrying the cantrip's cost (more SP for a stronger damage cantrip, up to its pattern).", "out": "The cantrip, ready for a modifier or emitter."},
   },
   attuner: {
     short: "Gives the line the element of a socketed core.",
@@ -1027,7 +1037,8 @@ function gpFor(c) {
     // better options cost more
     case 'switch': case 'smarttrig': case 'sigswitch': return (d.gp || 0) + (TRIG_GP[p.trigger] || 0);
     case 'sequencer': return 5 + 5 * Math.max(2, Math.min(4, Math.round(+p.steps || 3)));
-    case 'matrix': { const sp = SPELLS[p.spell]; const l = sp ? +sp.lvl || 0 : 0; if (sp && l === 0 && sp.cscale) return CANTRIP_GP[Math.max(0, Math.min(3, +p.ctier || 0))]; return 30 * (1 + l); }
+    case 'matrix': { const sp = SPELLS[p.spell]; return 30 * (1 + (sp ? +sp.lvl || 0 : 0)); }
+    case 'cmatrix': { const sp = SPELLS[p.spell]; return sp && sp.cscale ? CANTRIP_GP[Math.max(0, Math.min(3, +p.ctier || 0))] : 30; }
     case 'object': return { 0: 4, 1: 6, 2: 10 }[+p.size] || 6;
     case 'coil': return { 60: 4, 600: 8, 3600: 16, 28800: 32, 86400: 48 }[+p.extend] || 8;
     case 'barrel': return { 30: 40, 60: 60, 120: 100 }[+p.range] || 60;
@@ -1134,6 +1145,9 @@ function cleanBoard(b) {
   for (let c of Array.isArray(b.comps) ? b.comps : []) {
     if (!c || typeof c !== 'object' || !COMP[c.type] || c.id == null || seen.has(String(c.id))) continue; seen.add(String(c.id));
     if (c.type === 'switch' && c.params && c.params.mode === 'signal') c = Object.assign({}, c, { type: 'sigswitch' });
+    if ((c.type === 'matrix' || c.type === 'cmatrix') && c.params && SPELLS[c.params.spell]) { const lv = SPELLS[c.params.spell].lvl;   // cantrips live in a Cantrip Matrix, levelled spells in a Spell Matrix
+      if (c.type === 'matrix' && !lv) c = Object.assign({}, c, { type: 'cmatrix', params: Object.assign({ ctier: '0' }, c.params) });
+      else if (c.type === 'cmatrix' && lv) c = Object.assign({}, c, { type: 'matrix', params: { spell: c.params.spell } }); }
     if (c.type === 'cooler' && c.params && c.params.size != null && !COOLER_SIZES.map(String).includes(String(c.params.size))) { const v = +c.params.size || 1; const n = COOLER_SIZES.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) || (Math.abs(x - v) === Math.abs(b - v) && x > b) ? x : b, 1); c = Object.assign({}, c, { params: Object.assign({}, c.params, { size: String(v >= 10 ? 10 : n) }) }); }
     if (c.type === 'core' && c.params && c.params.grade != null && c.params.cr == null) c = Object.assign({}, c, { params: Object.assign({}, c.params, { cr: Math.min(30, Math.max(6, (+c.params.grade || 6) + 5)) }) }); // older cores were set by SP
     const nc = { id: String(c.id), type: c.type, x: Math.max(0, Math.min(200, Math.round(finiteNum(c.x, 0)))), y: Math.max(0, Math.min(200, Math.round(finiteNum(c.y, 0)))), params: cleanParams(c.type, c.params) };
@@ -1378,7 +1392,7 @@ function run(board, pressed, ctx, lib) {
         let concSpell = null;
         if (!rly) { const seen = new Set(), stk = (inW[id] || []).filter(w => w.to[1] === 'set').map(w => w.from[0]);
           while (stk.length && !concSpell) { const u = stk.pop(); if (seen.has(u)) continue; seen.add(u); const uc = comps[u]; if (!uc) continue;
-            if (uc.type === 'matrix') { concSpell = cleanParams('matrix', uc.params).spell; break; } for (const w of inW[u] || []) stk.push(w.from[0]); } }
+            if (isMatrix(uc.type)) { concSpell = cleanParams(uc.type, uc.params).spell; break; } for (const w of inW[u] || []) stk.push(w.from[0]); } }
         const instances = (outW[id] || []).filter(w => w.from[1] === 'out' && comps[w.to[0]] && COMP[comps[w.to[0]].type] && COMP[comps[w.to[0]].type].emitter).length; // only parts that use the held spell count
         const spellSP = concSpell ? tierCosts(SPELLS[concSpell])[0] : 0;
         const up = rly ? 0 : (p.mode === 'manual' ? (+p.upkeep || 0) : spellSP * Math.max(1, instances));
@@ -1420,7 +1434,7 @@ function run(board, pressed, ctx, lib) {
         if (ctx.live && !(pressed && pressed[id])) { st.state = 'off'; st.note = 'Ticking'; break; }
         const iv = +p.interval || 6; let sp = p.draw === 'auto' ? null : +p.draw;
         // find the spell after the clock to size an automatic cast
-        let spellAfter = null; { const seen = new Set(), st2 = [id]; while (st2.length && !spellAfter) { const u = st2.pop(); for (const w of outW[u] || []) { const v = w.to[0]; if (seen.has(v)) continue; seen.add(v); if (comps[v].type === 'matrix') { spellAfter = cleanParams('matrix', comps[v].params).spell; break; } st2.push(v); } } }
+        let spellAfter = null; { const seen = new Set(), st2 = [id]; while (st2.length && !spellAfter) { const u = st2.pop(); for (const w of outW[u] || []) { const v = w.to[0]; if (seen.has(v)) continue; seen.add(v); if (isMatrix(comps[v].type)) { spellAfter = cleanParams(comps[v].type, comps[v].params).spell; break; } st2.push(v); } } }
         if (sp == null) sp = spellAfter ? tierCosts(SPELLS[spellAfter])[0] : (s.kind === 'pulse' ? s.mana : 1);
         if (!spellAfter) st.warn = 'No Spell Matrix after the clock: each tick releases unshaped mana';
         const o = clone(s); o.kind = 'pulse'; o.mana = sp; o.regen = 0; o.bank = 0; o.spell = null; o.mods = { adj: 0, clock: iv }; o.el = [];
@@ -1731,7 +1745,7 @@ function run(board, pressed, ctx, lib) {
         out.out = pass(o); break;
       }
       case 'lock': { const s = one('in'); if (!powered(s)) break; if (!ctx.bonded) { st.state = 'fail'; st.note = 'Signature does not match the bonded owner, so it stays locked'; break; } out.out = pass(clone(s)); break; }
-      case 'matrix': {
+      case 'matrix': case 'cmatrix': {
         const s = one('in'); if (!powered(s)) break;
         if (s.kind === 'data') { st.state = 'fail'; st.note = 'Carries ID data, not mana: a Spell Matrix needs mana to shape'; warns.push({ id, msg: `${SPELLS[p.spell] ? SPELLS[p.spell].name : 'Spell'} matrix: ${st.note}`, issue: true }); break; }
         if (!s.trigger && !(s.mods && (s.mods.held || s.mods.clock)) && !(outW[id] || []).some(w => w.to[1] === 'set')) {
@@ -1748,7 +1762,7 @@ function run(board, pressed, ctx, lib) {
         }
         if (s.spell) { st.state = 'fail'; st.note = `Already carrying ${SPELLS[s.spell].name}; two matrices in a row clash`; break; }
         if (s.attune && !ATT_SPELLS[s.attune].includes(SPELLS[p.spell].dtype)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't shape a spell: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: `${SPELLS[p.spell].name} matrix: ${st.note}`, issue: true }); break; }
-        const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; } o.spell = p.spell; if (SPELLS[p.spell] && SPELLS[p.spell].lvl === 0 && SPELLS[p.spell].cscale) o.ctier = Math.max(0, Math.min(3, +p.ctier || 0)); out.out = pass(o); break;
+        const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; } o.spell = p.spell; if (c.type === 'cmatrix' && SPELLS[p.spell] && SPELLS[p.spell].cscale) o.ctier = Math.max(0, Math.min(3, +p.ctier || 0)); out.out = pass(o); break;
       }
       case 'organ': case 'venting': case 'ignition': {
         const s = one('in'); if (!powered(s)) break; const att = ATTUNE[c.type], mult = QMULT[p.quality] || 8;
@@ -2014,6 +2028,7 @@ function firstCrystal(board) { if (isModuleBoard(board)) return null; const c = 
 function isModuleBoard(board) { return !!(board && (board.comps || []).some(c => c.type === 'modin' || c.type === 'modout')); }
 function crystalInModule(board, id, ctx) { return !!((ctx && ctx.moduleIn) || String(id).includes('/') || isModuleBoard(board)); }
 // the ID a wave carries: a sender on an incoming wave, a beacon, an identity line, a picked contact or a tower answer
+const isMatrix = t => t === 'matrix' || t === 'cmatrix';
 function idFromWave(sg) { const d = sg && sg.data; if (!d) return null;
   if (d.incoming && d.incoming.fromId) return { id: d.incoming.fromId, name: d.incoming.from || d.incoming.fromId };
   if (d.sender && d.sender.id) return { id: d.sender.id, name: d.sender.name || d.sender.id, race: d.sender.race, age: d.sender.age };
@@ -2496,8 +2511,8 @@ Live.prototype.step = function (dt) {
     else if (t === 'bleed') v = childDem();
     else if (isDragon(t)) v = childDem('out') / (QMULT[p.quality] || 8);
     else if (t === 'cooler') { const tg = coolT[id] || []; v = tg.some(u => (this.heat[u] || 0) > 1e-9 || (this.dragonHeat[u] || 0) > 1e-9) ? (+p.size || 1) * (this.frozenCool[id] ? 2 / 3 : 1) : 0; }
-    else if (t === 'matrix') v = kids(id).some(w => w.to[1] === 'set') ? 0 : 1e6;
-    else if (isTrig(t) || COMP[t].emitter || ['router', 'sorter', 'sigmatch', 'matrix', 'resus', 'discharge', 'frostrune', 'flamerune', 'and', 'concussion'].includes(t)) v = 0;
+    else if (isMatrix(t)) v = kids(id).some(w => w.to[1] === 'set') ? 0 : 1e6;
+    else if (isTrig(t) || COMP[t].emitter || ['router', 'sorter', 'sigmatch', 'matrix', 'cmatrix', 'resus', 'discharge', 'frostrune', 'flamerune', 'and', 'concussion'].includes(t)) v = 0;
     else if (t === 'lock') v = ctx.bonded ? childDem() : 0;
     else if (t === 'latch' || t === 'relay') v = (this.held[id] || this.autoHold[id]) ? (t === 'relay' ? 0 : (this.up[id] != null ? this.up[id] : (+p.upkeep || 0))) + childDem('out') : 0;
     else if (this.rate[id] != null) v = this.rate[id];
@@ -2568,7 +2583,7 @@ Live.prototype.step = function (dt) {
     else if (t === 'bleed') { const want = kids(id, 'out').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0); const pass = Math.min(I, want * dt); send(id, 'out', pass, true); this.vent[id] = (I - pass) / dt; }
     else if (t === 'lock' && !ctx.bonded) { extra = I; }
     else if (CONSUME[t] != null) { extra = Math.max(0, I - CONSUME[t] * dt); }
-    else if (isTrig(t) || COMP[t].emitter || ['router', 'sorter', 'sigmatch', 'matrix', 'resus', 'discharge', 'frostrune', 'flamerune', 'and', 'concussion'].includes(t)) { extra = I; }
+    else if (isTrig(t) || COMP[t].emitter || ['router', 'sorter', 'sigmatch', 'matrix', 'cmatrix', 'resus', 'discharge', 'frostrune', 'flamerune', 'and', 'concussion'].includes(t)) { extra = I; }
     else if (t === 'cjunction') { extra = 0; }
     else { const outs = pinsOf(c).outs; if (outs.length && kids(id).length) { for (const o of outs) send(id, o, I * (outs.length > 1 && t !== 'splitter' ? 1 / outs.length : 1)); if (t === 'splitter') {} } else extra = I; }
     if (t === 'splitter' && I > 0 && !this.cracked[id]) {}
@@ -2809,7 +2824,7 @@ function sheetText(board, an) {
 }
 
 registerMaterials(MATERIAL_SEED);
-const API = { CANTRIP_PATTERNS, CANTRIP_GP, LiveLink, deviceId, newSerial, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { isMatrix, CANTRIP_PATTERNS, CANTRIP_GP, LiveLink, deviceId, newSerial, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);
