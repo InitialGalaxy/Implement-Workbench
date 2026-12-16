@@ -430,8 +430,10 @@ const COMP = {
   sieve: { cat: 'Modifier', name: 'Arcane Sieve', tag: 'SIEVE', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
   // ---- network & data
   idrune: { cat: 'Network', name: 'Identity Rune', tag: 'ID', ins: ['in', 'set', 'reset'], outs: ['data', 'blank'], gp: 10,
-    params: { name: P('Name', 'text', 'Adventurer'), race: P('Race', 'text', 'Human'), age: P('Age', 'text', '24'),
-      sig: P('Magical signature', 'text', 'green ember, low hum') } },
+    params: { kind: P('Identity of', 'select', 'person', [['person', 'A person (ID from their magical signature)'], ['device', 'This implement (ID from a unique serial)']]),
+      name: P('Name', 'text', 'Adventurer'), race: P('Race', 'text', 'Human', null, { showIf: ['kind', ['person']] }), age: P('Age', 'text', '24', null, { showIf: ['kind', ['person']] }),
+      sig: P('Magical signature', 'text', 'green ember, low hum', null, { showIf: ['kind', ['person']] }),
+      serial: P('Serial', 'text', '', null, { showIf: ['kind', ['device']] }) } },
   encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id', 'to'], outs: ['out'], gp: 12, params: {}, draw: 1 },
   router: { cat: 'Network', name: 'Fallback Router', tag: 'ROUTE', ins: ['in'], outs: ['local', 'fallback'], gp: 10, params: {} },
   database: { cat: 'Network', name: 'Database', tag: 'DB', ins: ['in', 'lookup', 'learn'], outs: ['picked', 'known', 'unknown'], gp: 20,
@@ -821,7 +823,7 @@ const INFO = {
   },
   idrune: {
     short: "Stores the owner's identity as data.",
-    desc: "Holds an identity: a name, race and age, with an ID number generated from a magical signature. It runs on a trickle of power and gives out data rather than mana. Engrave it with someone's details, or leave the name and signature empty to make a blank rune that learns an ID from its set pin, such as the device it pairs with or the owner of a new transponder. A learned ID lasts until the reset pin is used (or the live run is reset).",
+    desc: "Holds an identity. Set to a person, it holds a name, race and age, with an ID number generated from their magical signature. Set to this implement, it holds the implement's own ID: a unique hash of a serial (DV-…), so a device can be called, paired with and recognised without belonging to anyone. It runs on a trickle of power and gives out data rather than mana. Engrave it with someone's details, or leave the name and signature empty to make a blank rune that learns an ID from its set pin, such as the device it pairs with or the owner of a new transponder. A learned ID lasts until the reset pin is used (or the live run is reset).",
     pins: {"in": "A trickle of power.", "set": "A wave or data line carrying an ID (a sender, a beacon, an Identity Rune or a picked contact); the rune takes that ID.", "reset": "A signal here forgets a learned ID and goes back to what is engraved (blank if nothing is).", "data": "The identity it holds, as data.", "blank": "A logic signal while it holds no ID."},
   },
   encoder: {
@@ -1832,7 +1834,8 @@ function run(board, pressed, ctx, lib) {
       case 'idrune': {
         const s = one('in'); if (!powered(s)) { if (anyIn()) { st.state = 'off'; } break; }
         const L = ctx.live && ctx.live.ids, over = L && Object.prototype.hasOwnProperty.call(L, id) ? L[id] : undefined;
-        const engraved = (String(p.sig || '').trim() || String(p.name || '').trim()) ? { id: idFor(p.sig, p.name), name: p.name, race: p.race, age: p.age, sig: p.sig } : null;
+        const engraved = p.kind === 'device' ? { id: deviceId(String(p.serial || '').trim() || `${board.key || board.name || ''}/${id}`), name: String(p.name || '').trim() || 'Implement', race: '', age: '', sig: '', device: true }
+          : (String(p.sig || '').trim() || String(p.name || '').trim()) ? { id: idFor(p.sig, p.name), name: p.name, race: p.race, age: p.age, sig: p.sig } : null;
         const cur = over !== undefined ? over : engraved;
         const notes = [], now = cur; st.engraved = engraved;
         if (now) { const o = sig(0, null, 'data'); o.src = clone(s).src; o.data = Object.assign({ race: '', age: '', sig: '' }, now, { from: id }); out.data = pass(o); if (!notes.length && over) notes.push(`Set this run to ${now.name} (${now.id})`); }
@@ -2014,6 +2017,12 @@ function idFromWave(sg) { const d = sg && sg.data; if (!d) return null;
   if (d.entry && d.entry.id) return { id: d.entry.id, name: d.entry.name || d.entry.id };
   if (d.ident && d.ident.id) return { id: d.ident.id, name: d.ident.name || d.ident.id };
   return null; }
+// an implement's own ID: a hash of its serial, in a different range from people's TX- IDs
+function deviceId(serial) { let h = 2166136261 >>> 0, g = 5381; const s = 'device|' + serial;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; g = ((g * 33) ^ s.charCodeAt(i)) >>> 0; }
+  const hx = n => n.toString(16).toUpperCase().padStart(8, '0');
+  return `DV-${hx(h).slice(0, 4)}-${hx(g).slice(-4)}`; }
+function newSerial() { let s = ''; for (let i = 0; i < 12; i++) s += '0123456789abcdef'[Math.floor(Math.random() * 16)]; return s; }
 function idFor(sigText, name) {
   let h = 2166136261 >>> 0; const s = (sigText || '') + '|' + (name || '');
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -2120,7 +2129,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (!s.spell) {
     if (s.data && s.data.id && !s.data.addressed) {
       const d = s.data;
-      if (comp.type === 'display') { R.title = 'Identity card'; R.text = `Shows ${d.name} · ${d.race} · age ${d.age} · ID ${d.id}`; R.data = d; return R; }
+      if (comp.type === 'display') { R.title = 'Identity card'; R.text = d.device || (!d.race && !d.age) ? `Shows ${d.name} · ID ${d.id}` : `Shows ${d.name} · ${d.race} · age ${d.age} · ID ${d.id}`; R.data = d; return R; }
       if (comp.type === 'antenna') { R.title = 'Network beacon'; R.text = `Quietly announces ${d.name}'s ID (${d.id}) on the local network, so other transponders within about 1 mile can find, call and send to this holder.`; R.data = d; R.wave = { type: 'beacon', sender: { id: d.id, name: d.name, race: d.race, age: d.age }, via: 'antenna' }; return R; }
       if (comp.type === 'mast') { R.title = 'Tower registry'; R.text = `Registers ${d.name} (${d.id}) with the tower.`; return R; }
       return fail(`${def.name} can't do anything with identity data`);
@@ -2794,7 +2803,7 @@ function sheetText(board, an) {
 }
 
 registerMaterials(MATERIAL_SEED);
-const API = { LiveLink, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { LiveLink, deviceId, newSerial, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -906,7 +906,7 @@ function dupSel(){const ids=selIds();if(!ids.length)return;const cs=ids.map(comp
   const x1=Math.min(...cs.map(c=>c.x)),x2=Math.max(...cs.map(c=>c.x)),y1=Math.min(...cs.map(c=>c.y)),y2=Math.max(...cs.map(c=>c.y));
   let dx=0,dy=y2-y1+CH+1;if(y2+dy>BH-CH){dy=0;dx=x2-x1+CW+1;if(x2+dx>BW-CW){dx=Math.min(2,BW-CW-x2);dy=Math.min(2,BH-CH-y2)}}
   commit();const map={};
-  cs.forEach(c=>{const n={id:uid('c'),type:c.type,x:c.x+dx,y:c.y+dy,params:JSON.parse(JSON.stringify(c.params||{}))};map[c.id]=n.id;S.board.comps.push(n)});
+  cs.forEach(c=>{const n={id:uid('c'),type:c.type,x:c.x+dx,y:c.y+dy,params:JSON.parse(JSON.stringify(c.params||{}))};if(n.type==='idrune'&&n.params.kind==='device')n.params.serial=IW.newSerial();map[c.id]=n.id;S.board.comps.push(n)});
   S.board.wires.filter(w=>map[w.from[0]]&&map[w.to[0]]).forEach(w=>{const n={id:uid('w'),from:[map[w.from[0]],w.from[1]],to:[map[w.to[0]],w.to[1]]};if(w.pts)n.pts=w.pts.map(q=>[q[0]+dx*G,q[1]+dy*G]);S.board.wires.push(n)});
   setGroup(Object.values(map));changed();showTab('part')}
 function hint(){const h=$('#hint');if(S.errUntil&&Date.now()<S.errUntil)return;
@@ -1269,7 +1269,9 @@ function renderPart(){
     else if(q.type==='number')h+=`<input type="number" data-p="${k}" min="${q.min}" max="${q.max}"${q.step?` step="${q.step}"`:''} value="${prm[k]}">`;
     else h+=`<input type="text" data-p="${k}" value="${esc(prm[k])}">`;
     h+='</div>'}
-  if(c.type==='idrune')h+=`<div class="small muted">ID number: <b style="color:var(--text)">${IW.idFor(prm.sig,prm.name)}</b> (generated from the signature, so the same signature always gets the same number)</div>`;
+  if(c.type==='idrune'){if(prm.kind==='device')h+=`<div class="small muted">Implement ID: <b style="color:var(--text)">${IW.deviceId(String(prm.serial||'').trim()||`${S.board.key||S.board.name||''}/${c.id}`)}</b> (a hash of the serial, unique to this implement; it doesn't change if you rename it)</div><div class="srow" style="margin:4px 0"><button id="pnewser" title="Give this implement a new serial, and so a new ID">New serial</button></div>`;
+    else if(String(prm.sig||'').trim()||String(prm.name||'').trim())h+=`<div class="small muted">ID number: <b style="color:var(--text)">${IW.idFor(prm.sig,prm.name)}</b> (generated from the signature, so the same signature always gets the same number)</div>`;
+    else h+=`<div class="small muted">Blank: no ID until one arrives on its set pin.</div>`}
   if(c.type==='matrix'){const sp=IW.SPELLS[prm.spell];const costs=IW.tierCosts(sp);
     h+=`<h3>Cost in spell points</h3><div class="small">${costs.map((m,i)=>`${sp.lvl===0?(sp.cscale?['1st','5th','11th','17th'][i]+'-lvl caster':'cantrip'):IW.ORD[sp.lvl+i]}: <b>${m}</b>`).join(' · ')}</div><div class="small muted">1 SP = ${IW.MANA_PER_SP} mana. Before modifiers and part draws. Whatever reaches the emitter decides the level.</div>`}
   const run=S.view!=null&&S.an&&S.an.fns[S.view]?S.an.fns[S.view].run:null;
@@ -1292,13 +1294,15 @@ function renderPart(){
   p.querySelectorAll('[data-p]').forEach(inp=>{const k=inp.dataset.p,q=ps[k];
     const apply=()=>{const v=inp.value;
       commit();c.params=IW.cleanParams(c.type,Object.assign({},prm,c.params,{[k]:v}));
+      if(c.type==='idrune'&&c.params.kind==='device'&&!String(c.params.serial||'').trim()){c.params.serial=IW.newSerial();if(k==='kind'&&!String(prm.name||'').trim()||k==='kind'&&prm.name==='Adventurer')c.params.name=S.board.name||'Implement'}
       {const P=IW.pinsOf(c);S.board.wires=S.board.wires.filter(w=>!(w.from[0]===c.id&&!P.outs.includes(w.from[1]))&&!(w.to[0]===c.id&&!P.ins.includes(w.to[1])))}
       if(q.type==='number'&&String(c.params[k])!==inp.value){inp.value=c.params[k];flashHint(`${q.label}: kept to ${c.params[k]} (allowed ${q.min!=null?q.min:0}–${q.max!=null?q.max:'∞'})`)}
       recompute(q.type==='text')};
     if(q.type==='text')inp.oninput=apply;else inp.onchange=apply});
   $('#pdel').onclick=delSel;
   if($('#popenmod'))$('#popenmod').onclick=()=>{const mb=library().find(x=>x.key===prm.board||x.name===prm.board);if(mb)load(mb,mb.example?'example':'saved')};
-  $('#pdup').onclick=()=>{commit();const n={id:uid('c'),type:c.type,x:Math.min(BW-CW,c.x+1),y:Math.min(BH-CH,c.y+CH+1),params:Object.assign({},c.params)};S.board.comps.push(n);S.sel={t:'c',id:n.id};changed()};
+  {const ns=$('#pnewser');if(ns)ns.onclick=()=>{commit();c.params=Object.assign({},c.params,{serial:IW.newSerial()});changed()}}
+  $('#pdup').onclick=()=>{commit();const n={id:uid('c'),type:c.type,x:Math.min(BW-CW,c.x+1),y:Math.min(BH-CH,c.y+CH+1),params:Object.assign({},c.params)};if(n.type==='idrune'&&n.params.kind==='device')n.params.serial=IW.newSerial();S.board.comps.push(n);S.sel={t:'c',id:n.id};changed()};
 }
 function guide(){return`<h2>How implements work</h2><div class="small">
 <p class="muted">Select a part to see its settings here. Hover over any part, on the board or in the parts list, for a summary of what it does.</p>
