@@ -1273,7 +1273,7 @@ function renderPart(){
     else if(String(prm.sig||'').trim()||String(prm.name||'').trim())h+=`<div class="small muted">ID number: <b style="color:var(--text)">${IW.idFor(prm.sig,prm.name)}</b> (generated from the signature, so the same signature always gets the same number)</div>`;
     else h+=`<div class="small muted">Blank: no ID until one arrives on its set pin.</div>`}
   if(c.type==='matrix'){const sp=IW.SPELLS[prm.spell];const costs=IW.tierCosts(sp);
-    h+=`<h3>Cost in spell points</h3><div class="small">${costs.map((m,i)=>`${sp.lvl===0?(sp.cscale?['1st','5th','11th','17th'][i]+'-lvl caster':'cantrip'):IW.ORD[sp.lvl+i]}: <b>${m}</b>`).join(' · ')}</div><div class="small muted">1 SP = ${IW.MANA_PER_SP} mana. Before modifiers and part draws. Whatever reaches the emitter decides the level.</div>`}
+    h+=`<h3>Cost in spell points</h3><div class="small">${costs.map((m,i)=>`${sp.lvl===0?'cantrip (can\'t be upcast)':IW.ORD[sp.lvl+i]}: <b>${m}</b>`).join(' · ')}</div><div class="small muted">1 SP = ${IW.MANA_PER_SP} mana. Before modifiers and part draws. Whatever reaches the emitter decides the level.</div>`}
   const run=S.view!=null&&S.an&&S.an.fns[S.view]?S.an.fns[S.view].run:null;
   if(run&&run.status[c.id]&&run.status[c.id].note)h+=`<h3>In the last test</h3><div class="small ${run.status[c.id].state==='fail'?'warn':''}">${esc(run.status[c.id].note)}</div>`;
   if(run&&run.status[c.id]&&run.status[c.id].warn)h+=`<div class="warn">⚠ ${esc(run.status[c.id].warn)}</div>`;
