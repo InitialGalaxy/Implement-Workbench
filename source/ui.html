@@ -1369,7 +1369,7 @@ $('#bname').oninput=e=>{S.board.name=e.target.value;persist();renderBoard()};
 $('#bnew').onclick=()=>load({name:'New implement',lore:'',comps:[],wires:[]},'new');
 $('#bsave').onclick=()=>{const b=cloneB(S.board);b.updated=new Date().toISOString();const i=saved.findIndex(x=>x.key===b.key);if(i>=0)saved[i]=b;else saved.push(b);const ok=store.set('iw.saved',saved);S.src='saved';renderLib();flashBtn('#bsave',ok?'Saved':'Storage full!')};
 $('#bdel').onclick=()=>{const i=saved.findIndex(x=>x.key===S.board.key);if(i<0){flashBtn('#bdel','Not saved');return}
-  if(!confirm(`Delete "${saved[i].name}" from ${saved[i].preset?'your presets':'My implements'}?${WEB&&GH.cfg?' It is removed from your GitHub library too.':''}`))return;saved.splice(i,1);store.set('iw.saved',saved);renderLib();flashBtn('#bdel','Deleted')};
+  if(!confirm(`Delete "${saved[i].name}" from ${saved[i].preset?'your presets':'My implements'}?${WEB&&GH.cfg?' It is removed from your GitHub library too.':''}`))return;ghTomb('b/'+saved[i].key);saved.splice(i,1);store.set('iw.saved',saved);renderLib();flashBtn('#bdel','Deleted')};
 $('#bundo').onclick=undo;
 $('#lrun').onclick=liveToggle;$('#lround').onclick=liveRound;$('#lreset').onclick=liveReset;$('#lspeed').onchange=e=>{S.speed=+e.target.value;renderLivePanel()};S.speed=60;
 $('#bprint').onclick=printView;$('#btidy').onclick=tidy;$('#ppng').onclick=savePNG;$('#pclose').onclick=()=>{$('#print').hidden=true};$('#pdo').onclick=()=>window.print();
@@ -1491,7 +1491,7 @@ function spAct(a,box){const fid=box.querySelector('[data-spf]').dataset.spf||'',
   if(a==='del'){if(IW.SPELL_ORDER.length<=1){msg('Keep at least one spell.');return}const nm=IW.SPELLS[fid].name;const uses=library().filter(bd=>bd.comps.some(c=>c.type==='matrix'&&c.params&&c.params.spell===fid)).map(bd=>bd.name);
     const fb=fid==='firebolt'?IW.SPELLS[IW.SPELL_ORDER.find(k=>k!=='firebolt')].name:'Fire Bolt';
     if(!confirm(`Delete ${nm}?`+(uses.length?`\n\nIt is engraved in: ${uses.join(', ')}. Those Spell Matrices will switch to ${fb}.`:'')))return;
-    S.spOpen=null;const list=SPELLS_MINE.filter(x=>x.id!==fid);if(IW.BUILTIN[fid])list.push({id:fid,deleted:true,updated:new Date().toISOString()});saveSpells(list);spellsChanged();spList();return}
+    S.spOpen=null;const list=SPELLS_MINE.filter(x=>x.id!==fid);if(IW.BUILTIN[fid])list.push({id:fid,deleted:true,updated:new Date().toISOString()});else ghTomb('s/'+fid);saveSpells(list);spellsChanged();spList();return}
   const g=k=>box.querySelector(`[data-f=${k}]`),o={id:isNew?undefined:fid,name:g('name').value,lvl:+g('lvl').value,conc:g('conc').checked,dur:+g('dur').value,time:g('time').value,range:g('range').value,target:g('target').value,
     effect:g('effect').value,dn:+g('dn').value,ds:+g('ds').value,dtype:g('dtype').value,save:g('save').value,half:g('half').checked,up:+g('up').value,desc:g('desc').value,updated:new Date().toISOString()};
   const c=IW.cleanSpell(o);if(!c){msg('Give the spell a name.');return}
@@ -1501,7 +1501,7 @@ function spAct(a,box){const fid=box.querySelector('[data-spf]').dataset.spf||'',
   // an edited built-in that ends up identical to the original is stored as no edit at all
   const strip=x=>{const y=Object.assign({},x);delete y.updated;return JSON.stringify(Object.keys(y).sort().map(k=>[k,y[k]]))};
   const same=!!IW.BUILTIN[c.id]&&strip(IW.recordOf(c.id,true))===strip(c);
-  const list=SPELLS_MINE.filter(x=>x.id!==c.id);if(!same)list.push(c);saveSpells(list);spellsChanged();S.spOpen=c.id;spList();
+  const list=SPELLS_MINE.filter(x=>x.id!==c.id);if(!same)list.push(c);else if(SPELLS_MINE.some(x=>x.id===c.id))ghTomb('s/'+c.id);saveSpells(list);spellsChanged();S.spOpen=c.id;spList();
   const box2=$('#splist').querySelector('.spbody');if(box2)box2.querySelector('[data-f=msg]').textContent=same?'Matches the original, so nothing is stored.':'Saved.'+(WEB&&GH.cfg?' It syncs to your library shortly.':'')}
 $('#bspells').onclick=()=>{S.spOpen=null;$('#spq').value='';$('#spfilter').value='all';spList();$('#spells').hidden=false;setTimeout(()=>$('#spq').focus(),30)};
 $('#spq').oninput=()=>spList();$('#spfilter').onchange=()=>spList();
@@ -1528,7 +1528,7 @@ function matAct(a,box){const isNew=S.matOpen==='__new',cur=isNew?null:MATS_MINE.
   if(a==='del'){if(!cur)return;const uses=library().filter(bd=>bd.comps.some(c=>(c.type==='csensor'||c.type==='ssensor')&&c.params&&c.params.mat===cur.id)).map(bd=>bd.name);
     if(MATS_MINE.length<=1){msg('Keep at least one material.');return}
     if(!confirm(`Delete ${cur.name} (${cur.id})?`+(uses.length?`\n\nSensors in ${uses.join(', ')} are calibrated to it and will switch to another material.`:'')))return;
-    S.matOpen=null;saveMaterials(MATS_MINE.filter(m=>m.id!==cur.id));spellsChanged();matList();return}
+    S.matOpen=null;ghTomb('mt/'+cur.id);saveMaterials(MATS_MINE.filter(m=>m.id!==cur.id));spellsChanged();matList();return}
   let id=isNew?(g('id').value.trim().toUpperCase()):cur.id;if(isNew&&id&&!/^MAT-/.test(id))id='MAT-'+id;
   const c=IW.cleanMaterial({id:id||undefined,name:g('name').value,state:g('state').value,cat:g('cat').value,notes:g('notes').value,updated:new Date().toISOString()});
   if(!c){msg('Give the material a name.');return}
@@ -1564,6 +1564,10 @@ $('#sgo').onclick=async()=>{const btn=$('#sgo');const {all}=shareChosen();
 // The web version keeps the library (presets, your implements and custom spells) in this browser and syncs it with a
 // private GitHub repository using a fine-grained key. localStorage holds: iw.gh.cfg {repo, token, branch},
 // iw.gh.base (library as it was at the last sync), iw.gh.sha (its blob sha), iw.gh.last, iw.gh.note.
+// deletions are recorded on purpose (tombstones) so a missing item is never mistaken for a deleted one
+const TOMB_DAYS=120,IW_BUILD=+(window.IW_BUILD||0);
+function ghTombs(){const t=store.get('iw.gh.tomb',{});const o={};const cut=Date.now()-TOMB_DAYS*864e5;if(t&&typeof t==='object')for(const k in t){const d=Date.parse(t[k]);if(d&&d>cut)o[k]=t[k]}return o}
+function ghTomb(k){const t=ghTombs();t[k]=new Date().toISOString();store.set('iw.gh.tomb',t)}
 const GH={cfg:null,busy:null,again:false,dirty:false,timer:0,last:'',note:'',err:'',applying:false};
 const GH_API=window.__IW_GH_API||'https://api.github.com';
 const ghB64=str=>{const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)};
@@ -1576,15 +1580,22 @@ async function ghReq(method,url,body,token){
     const er=new Error(msg);er.status=r.status;throw er}
   return d}
 // library file <-> {"b/<key>": board, "s/<id>": spell}
-function ghFile(){return {kind:'implement-workbench-library',version:1,boards:saved.map(b=>{const c=cloneB(b);return c}),spells:SPELLS_MINE.slice(),materials:MATS_MINE.slice()}}
+function ghFile(){return {kind:'implement-workbench-library',version:1,boards:saved.map(b=>{const c=cloneB(b);return c}),spells:SPELLS_MINE.slice(),materials:MATS_MINE.slice(),deleted:ghTombs(),app:IW_BUILD||undefined}}
 function ghDocs(f){const o={};if(f&&Array.isArray(f.boards))for(const b of f.boards)if(b&&b.key)o['b/'+b.key]=b;if(f&&Array.isArray(f.spells))for(const x of f.spells)if(x&&x.id)o['s/'+x.id]=x;if(f&&Array.isArray(f.materials))for(const x of f.materials)if(x&&x.id)o['mt/'+x.id]=x;return o}
 const ghJ=v=>v===undefined?undefined:JSON.stringify(v);
 function ghSame(a,b){const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(const k of ka)if(!(k in b)||ghJ(a[k])!==ghJ(b[k]))return false;return true}
-function ghMerge(base,local,remote){const out={};let fromRemote=0,clashes=0;
-  for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){const b=ghJ(base[k]),l=ghJ(local[k]),r=ghJ(remote[k]);let pick=l;
-    if(l===r)pick=l;else if(l===b){pick=r;fromRemote++}else if(r===b)pick=l;
-    else{clashes++;const tl=Date.parse((local[k]||{}).updated||''),tr=Date.parse((remote[k]||{}).updated||'');if(tr>tl){pick=r;fromRemote++}}
-    if(pick!==undefined)out[k]=pick===l?local[k]:remote[k]}
+// Merge rules: something missing on one side is never treated as deleted (only a tombstone deletes it);
+// when both sides have different versions, the newer edit wins, so an old copy in a stale tab can't overwrite newer work.
+function ghMerge(base,local,remote,tombs){const out={};let fromRemote=0,clashes=0;tombs=tombs||{};
+  const when=x=>{const t=Date.parse((x||{}).updated||'');return isFinite(t)?t:0};
+  for(const k of new Set([...Object.keys(local),...Object.keys(remote)])){const l=ghJ(local[k]),r=ghJ(remote[k]),b=ghJ(base[k]);let pick;
+    if(l===r)pick='l';else if(l===undefined){pick='r';fromRemote++}else if(r===undefined)pick='l';
+    else{const tl=when(local[k]),tr=when(remote[k]);
+      if(tl!==tr){pick=tr>tl?'r':'l';if(pick==='r')fromRemote++;if(l!==b&&r!==b)clashes++}
+      else if(l===b){pick='r';fromRemote++}else if(r===b)pick='l';else{pick='l';clashes++}}
+    const v=pick==='l'?local[k]:remote[k];const td=Date.parse(tombs[k]||'');
+    if(td&&when(v)<=td){if(pick==='r'||local[k]!==undefined)continue}   // deleted on purpose after this version was made
+    out[k]=v}
   return {out,fromRemote,clashes}}
 // put merged documents back into this browser's lists, keeping the current order
 function ghApply(docs){GH.applying=true;try{
@@ -1595,6 +1606,15 @@ function ghApply(docs){GH.applying=true;try{
   const mt=[];for(const k in docs)if(k.startsWith('mt/'))mt.push(docs[k]);if(mt.length)saveMaterials(mt);
   renderLib();if(S.board)changed();}finally{GH.applying=false}}
 function migrateKeep(b){const c=migrate(JSON.parse(JSON.stringify(b)));c.key=b.key;if(b.preset)c.preset=true;if(b.updated)c.updated=b.updated;return c}
+// keep every open tab looking at the same library: reload the lists from this browser's storage
+function reloadFromStore(){if(GH.applying)return;try{
+  const raw=store.get('iw.saved',[]);const fresh=(Array.isArray(raw)?raw:[]).filter(b=>b&&typeof b==='object'&&Array.isArray(b.comps)).map(b=>migrateKeep(b));
+  if(ghJ(fresh.map(b=>[b.key,b.updated]))!==ghJ(saved.map(b=>[b.key,b.updated])))saved.splice(0,saved.length,...fresh);
+  const sp=store.get('iw.spells',[]);if(Array.isArray(sp)&&ghJ(sp)!==ghJ(SPELLS_MINE))SPELLS_MINE=IW.registerSpells(sp);
+  const mt=store.get('iw.materials',null);if(Array.isArray(mt)&&ghJ(mt)!==ghJ(MATS_MINE))MATS_MINE=IW.registerMaterials(mt);}catch(e){console.error(e)}}
+window.addEventListener('storage',e=>{if(['iw.saved','iw.spells','iw.materials'].includes(e.key)){reloadFromStore();renderLib();if(S.board)changed()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reloadFromStore();renderLib()}});
+window.__ghMerge=ghMerge;   // for the sync tests
 function ghLocal(){return ghDocs(JSON.parse(JSON.stringify(ghFile())))}
 function ghChanged(){if(!WEB||!GH.cfg||GH.applying)return;GH.dirty=true;ghStatus();clearTimeout(GH.timer);GH.timer=setTimeout(()=>ghSync('after changes'),8000)}
 function ghSync(why){
@@ -1612,14 +1632,18 @@ async function ghSyncOnce(why,retry){
   const tree=await ghReq('GET',R+'/git/trees/'+commit.tree.sha+'?recursive=1');
   const sha=((tree.tree||[]).find(t=>t.type==='blob'&&t.path==='library.json')||{}).sha||'';
   const baseFile=store.get('iw.gh.base',null);let remote={},had=false;
-  if(sha){had=true;if(baseFile&&sha===store.get('iw.gh.sha',''))remote=ghDocs(baseFile);else{const b=await ghReq('GET',R+'/git/blobs/'+sha);remote=ghDocs(JSON.parse(ghUnB64(b.content)))}}
+  let remoteTombs={};
+  if(sha){had=true;let rf;if(baseFile&&sha===store.get('iw.gh.sha',''))rf=baseFile;else{const b=await ghReq('GET',R+'/git/blobs/'+sha);rf=JSON.parse(ghUnB64(b.content))}remote=ghDocs(rf);if(rf&&rf.deleted&&typeof rf.deleted==='object')remoteTombs=rf.deleted;
+    if(rf&&+rf.app>IW_BUILD&&IW_BUILD){const e=new Error('A newer version of the workbench has saved your library. Reload this page to update it; nothing was sent from this tab.');e.stale=true;throw e}}
+  reloadFromStore();   // another tab may have changed the library since this tab last looked
   const base=ghDocs(baseFile),local=ghLocal();
-  const {out,fromRemote,clashes}=ghMerge(base,local,remote);
+  const tombs=Object.assign({},remoteTombs,ghTombs());for(const k in remoteTombs)if(Date.parse(remoteTombs[k])>Date.parse(tombs[k]||''))tombs[k]=remoteTombs[k];store.set('iw.gh.tomb',tombs);
+  const {out,fromRemote,clashes}=ghMerge(base,local,remote,tombs);
   if(!ghSame(out,local))ghApply(out);
   const need=!had||!ghSame(ghLocal(),remote);let newSha=sha;
   if(need){const up=ghFile();
     // never send a library that loses something GitHub has that wasn't deleted here on purpose
-    if(had){const u=ghDocs(JSON.parse(JSON.stringify(up))),lost=Object.keys(remote).filter(k=>!(k in u)&&ghJ(remote[k])!==ghJ(base[k]));
+    if(had){const u=ghDocs(JSON.parse(JSON.stringify(up))),tb=ghTombs(),lost=Object.keys(remote).filter(k=>!(k in u)&&!tb[k]);
       if(lost.length)throw new Error(`Sync stopped to keep your library safe: it would have removed ${lost.length} thing${lost.length===1?'':'s'} that are on GitHub. Nothing was sent. Reload the page, then sync.`)}
     const b=await ghReq('POST',R+'/git/blobs',{content:ghB64(JSON.stringify(up,null,1)),encoding:'base64'});newSha=b.sha;
     const t=await ghReq('POST',R+'/git/trees',{base_tree:commit.tree.sha,tree:[{path:'library.json',mode:'100644',type:'blob',sha:b.sha}]});

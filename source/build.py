@@ -13,7 +13,8 @@ for k, f in parts:
     s = s.replace('/*' + k + '*/', open(f).read(), 1)
 if web:
     s = s.replace('/*EXAMPLES*/', '(function (r) { r.IW_EXAMPLES = function () { return []; }; })(this);', 1)
-    s = s.replace('/*WEB*/', 'window.IW_WEB = true;', 1)
+    import time
+    s = s.replace('/*WEB*/', 'window.IW_WEB = true; window.IW_BUILD = %d;' % int(time.time()), 1)
     s = s.replace('<head>', '<head>\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">\n<meta name="theme-color" content="#0b0d10">', 1)
 else:
     s = s.replace('/*EXAMPLES*/', open('examples.js').read() if os.path.exists('examples.js') else '(function (r) { r.IW_EXAMPLES = function () { return []; }; })(this);', 1)
