@@ -1201,7 +1201,74 @@ async function savePNG(){const src=$('#pboard svg');if(!src)return;const btn=$('
   }catch(e){btn.textContent='Could not render'}
   setTimeout(()=>btn.textContent='Save PNG',1800)}
 // ---------------------------------------------------------------- auto tidy (layered layout)
+// Tidy up: lay the board out the way the presets are built.
+// The heaviest flow runs along one row; every other branch gets its own row underneath; Charge Cell banks stack in a
+// column; parts that only feed a side pin (ID runes, finger runes, coolers) sit beside what they serve.
+const SIDE_PINS=new Set(['id','to','en','ctrl','cool','set','reset','lookup','learn','target','spell','power','release','on','off','probe','lock','link']);
+function tidyLayout(comps,wires){
+  const byId=Object.fromEntries(comps.map(c=>[c.id,c])),ids=comps.map(c=>c.id);
+  const W=wires.filter(w=>byId[w.from[0]]&&byId[w.to[0]]&&w.from[0]!==w.to[0]);
+  const cool=w=>IW.isCoolPin?IW.isCoolPin(byId[w.from[0]],w.from[1]):(w.from[1]==='cool'||byId[w.from[0]].type==='cjunction');
+  const side=w=>!cool(w)&&SIDE_PINS.has(w.to[1]),stack=w=>w.from[1]==='overflow',main=w=>!cool(w)&&!side(w);
+  const mOut={},mIn={},sOut={},cOut={};ids.forEach(i=>{mOut[i]=[];mIn[i]=[];sOut[i]=[];cOut[i]=[]});
+  for(const w of W){if(main(w)){mOut[w.from[0]].push(w);mIn[w.to[0]].push(w)}else if(side(w))sOut[w.from[0]].push(w.to[0]);else cOut[w.from[0]].push(w.to[0])}
+  // columns: longest path along the main flow; a stacked Charge Cell stays in its parent's column
+  const col={};ids.forEach(i=>col[i]=0);
+  for(let it=0;it<ids.length+2;it++){let ch=false;for(const w of W){if(!main(w))continue;const a=w.from[0],b=w.to[0],want=col[a]+(stack(w)?0:1);if(col[b]<want&&want<=ids.length){col[b]=want;ch=true}}if(!ch)break}
+  // every part sits as late as it can: side chains end right where they join, sources sit right before what they feed
+  // weakly connected groups (any wire counts), each laid out as its own block
+  const grp={};let g=0;const nb={};ids.forEach(i=>nb[i]=[]);for(const w of W){nb[w.from[0]].push(w.to[0]);nb[w.to[0]].push(w.from[0])}
+  for(const i of ids){if(grp[i]!=null)continue;const st=[i];grp[i]=g;while(st.length){const u=st.pop();for(const v of nb[u])if(grp[v]==null){grp[v]=g;st.push(v)}}g++}
+  // the heaviest chain in each group (its power line and everything it feeds) stays packed from the left;
+  // only separate chains, like a Manual Intake row, slide right to end where they join
+  const wt0={};const weigh0=(i,seen)=>{if(wt0[i]!=null)return wt0[i];if(seen.has(i))return 0;seen.add(i);let n=1;for(const w of mOut[i])n+=weigh0(w.to[0],seen);seen.delete(i);return wt0[i]=n};ids.forEach(i=>weigh0(i,new Set()));
+  const fixed=new Set();for(let n=0;n<g;n++){const rts=ids.filter(i=>grp[i]===n&&!mIn[i].length&&mOut[i].length).sort((a,b)=>wt0[b]-wt0[a]);if(!rts.length)continue;
+    const st=[rts[0]];while(st.length){const u=st.pop();if(fixed.has(u))continue;fixed.add(u);for(const w of mOut[u])st.push(w.to[0])}}
+  const stacked=new Set([...fixed,...W.filter(w=>main(w)&&stack(w)).map(w=>w.to[0])]);
+  for(let k=0;k<ids.length+2;k++){let ch=false;for(const i of ids){if(!mOut[i].length||stacked.has(i))continue;const m=Math.min(...mOut[i].map(w=>col[w.to[0]]-(stack(w)?0:1)));if(m>col[i]&&m<=ids.length){col[i]=m;ch=true}}if(!ch)break}
+  // weight: how much of the board hangs off each part, so the heaviest flow keeps the row
+  const wt={};const weigh=(i,seen)=>{if(wt[i]!=null)return wt[i];if(seen.has(i))return 0;seen.add(i);let n=1;for(const w of mOut[i])n+=weigh(w.to[0],seen);seen.delete(i);return wt[i]=n};ids.forEach(i=>weigh(i,new Set()));
+  const attach=i=>!mOut[i].length&&mIn[i].length&&(sOut[i].length||cOut[i].length);   // only feeds side pins or cooling
+  const loose=i=>!mOut[i].length&&!mIn[i].length;                                       // feeds nothing on the main flow
+  const row={},used=new Set(),key=(c,r)=>c+','+r;let nextRow=0;
+  const take=(i,r)=>{while(used.has(key(col[i],r)))r++;row[i]=r;used.add(key(col[i],r));nextRow=Math.max(nextRow,r+1);return r};
+  const place=(i,r)=>{if(row[i]!=null)return;take(i,r);
+    const kids=mOut[i].filter(w=>row[w.to[0]]==null&&!attach(w.to[0])).sort((a,b)=>(stack(a)-stack(b))||(wt[b.to[0]]-wt[a.to[0]]));
+    let first=true;for(const w of kids){const k=w.to[0];if(row[k]!=null)continue;if(stack(w)){place(k,row[i]+1);continue}
+      if(first){first=false;place(k,row[i])}else place(k,nextRow)}};
+  const roots=ids.filter(i=>!mIn[i].length&&!loose(i)&&!attach(i)).sort((a,b)=>wt[b]-wt[a]);
+  for(const r of roots)place(r,nextRow);
+  for(const i of ids)if(row[i]==null&&!loose(i)&&!attach(i))place(i,nextRow);   // loops with no start
+  // helpers: beside the part they serve (coolers below it, side feeds above it)
+  for(const i of ids){if(row[i]!=null)continue;const tg=(cOut[i].length?cOut[i]:sOut[i]).filter(t=>row[t]!=null);
+    if(!tg.length){col[i]=0;take(i,nextRow);continue}
+    const t=tg.slice().sort((a,b)=>col[a]-col[b]||row[a]-row[b])[0];
+    if(cOut[i].length){col[i]=col[t];take(i,row[t]+1)}
+    else{col[i]=Math.max(0,col[t]-1);let r=row[t]-1;if(r<0||used.has(key(col[i],r)))r=row[t];take(i,r)}}
+  const blocks=[];for(let n=0;n<g;n++){const mem=ids.filter(i=>grp[i]===n);
+    const rs=[...new Set(mem.map(i=>row[i]))].sort((a,b)=>a-b),cs=[...new Set(mem.map(i=>col[i]))].sort((a,b)=>a-b);
+    const ri=Object.fromEntries(rs.map((r,m)=>[r,m])),ci=Object.fromEntries(cs.map((c,m)=>[c,m]));
+    blocks.push({mem,col:Object.fromEntries(mem.map(i=>[i,ci[col[i]]])),row:Object.fromEntries(mem.map(i=>[i,ri[row[i]]])),
+      colW:cs.map(c=>Math.max(...mem.filter(i=>col[i]===c).map(i=>cw(byId[i])))),rowH:rs.map(r=>Math.max(...mem.filter(i=>row[i]===r).map(i=>ch(byId[i]))))})}
+  blocks.sort((a,b)=>b.mem.length-a.mem.length||a.mem[0].localeCompare(b.mem[0]));
+  return {byId,blocks}}
+function tidyPlace(L,gx,gy){
+  // shelf-pack the blocks: big circuits one under another, small loose bits side by side
+  const pos={};let x=2,y=2,shelf=0,maxX=0;
+  for(const b of L.blocks){const X=[],Y=[];let w=0,h=0;b.colW.forEach((cw0,n)=>{X[n]=w;w+=cw0+(n<b.colW.length-1?gx:0)});b.rowH.forEach((rh,n)=>{Y[n]=h;h+=rh+(n<b.rowH.length-1?gy:0)});
+    if(x>2&&x+w>BW-1){x=2;y+=shelf+gy+1;shelf=0}
+    for(const i of b.mem){const c=L.byId[i];pos[i]=[Math.round(x+X[b.col[i]]+(b.colW[b.col[i]]-cw(c))/2),Math.round(y+Y[b.row[i]])]}
+    x+=w+gx+1;shelf=Math.max(shelf,h);maxX=Math.max(maxX,x-gx-1)}
+  return maxX<=BW-1&&y+shelf<=BH-1?pos:null}
 function tidy(){
+  const comps=S.board.comps;if(!comps.length)return;
+  let L;try{L=tidyLayout(comps,S.board.wires)}catch(e){console.error(e);L=null}
+  if(L){for(const [gx,gy] of [[2,3],[1.5,2.5],[1,2],[.5,1.5],[.5,1]]){const pos=tidyPlace(L,gx,gy);
+      if(pos){commit();for(const c of comps)if(pos[c.id]){c.x=pos[c.id][0];c.y=pos[c.id][1]}
+        S.tidyMode='roomy';for(const w of S.board.wires)delete w.pts;S.sel=null;S.group=[];changed();requestAnimationFrame(fit);flashBtn('#btidy','Tidied');return}}}
+  S.tidyMode='packed';tidyPacked()}
+// fallback for boards too big for the roomy layout: the older, tightly packed tidy
+function tidyPacked(){
   const comps=S.board.comps;if(!comps.length)return;commit();
   const ids=comps.map(c=>c.id),byId=Object.fromEntries(comps.map(c=>[c.id,c]));
   const W=S.board.wires.filter(w=>byId[w.from[0]]&&byId[w.to[0]]);
