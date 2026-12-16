@@ -1344,7 +1344,7 @@ function gpFor(c) {
   switch (c.type) {
     case 'intake': return CRYSTAL_GP[crystalRate(p)] != null ? CRYSTAL_GP[crystalRate(p)] : Math.round(40000 * Math.pow(crystalRate(p), 3));
     case 'cap': return Math.round(12 * Math.pow(+p.size, 1.8));
-    case 'battery': return Math.round(6 * Math.pow(+p.cap, 1.5) + 2 * Math.pow(+p.flow, 1.4));
+    case 'battery': return Math.round(25 * Math.pow(+p.cap, 2) + 2 * Math.pow(+p.flow, 1.4));   // storage is rare: a 6th-level mage holds about 32 SP
     case 'slot': return Math.round(12 * Math.pow(+p.size, 1.8) * Math.pow(Math.max(1, +p.max), 1.4));
     case 'ccell': return Math.round(12 * Math.pow(+p.size, 1.8));
     case 'core': return Math.round(5 * Math.pow(+p.grade, 1.4));
