@@ -809,8 +809,8 @@ function ctxControls(){
   const b=S.an&&S.an.flat?S.an.flat:S.board,has=t=>b.comps.some(c=>c.type===t);let h='';
   const opt=(o,v)=>Object.entries(o).map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
   if(has('lock'))h+=`<div class="row"><label>Holder</label><select data-ctx="bonded"><option value="1"${S.ctx.bonded?' selected':''}>Bonded owner</option><option value="0"${!S.ctx.bonded?' selected':''}>Someone else</option></select></div>`;
-  if(has('antenna')||has('uplink')||has('router')||has('encoder')){h+=`<div class="small muted" style="margin-top:8px">Outgoing</div>`;
-    h+=`<div class="row"><label>Recipient</label><input type="text" data-ctx="recipientName" value="${esc(S.ctx.recipientName)}"></div>`;
+  if(has('router')||has('encoder')||b.comps.some(c=>c.type==='matrix'&&(c.params||{}).spell==='message')){h+=`<div class="small muted" style="margin-top:8px">Outgoing</div>`;
+    {const encs=b.comps.filter(c=>c.type==='encoder');const allTo=encs.length&&encs.every(e=>b.wires.some(w=>w.to[0]===e.id&&w.to[1]==='to'));if(!allTo)h+=`<div class="row"><label>Recipient</label><input type="text" data-ctx="recipientName" value="${esc(S.ctx.recipientName)}"></div>`;}
     h+=`<div class="row"><label>Recipient is</label><select data-ctx="recipient">${opt(IW.RECIPIENTS,S.ctx.recipient)}</select></div>`;
     if(b.comps.some(c=>c.type==='matrix'&&(c.params||{}).spell==='vortexwarp'))h+=`<div class="row"><label>Thing to send</label><select data-ctx="item">${opt(Object.fromEntries(Object.entries(IW.ITEMS).map(([k,v])=>[k,v.name])),S.ctx.item)}</select></div>`;
   }
@@ -842,7 +842,7 @@ function ctxControls(){
 function chainLen(b,id){let head=id;for(let k=0;k<20;k++){const w=b.wires.find(w=>w.to[0]===head&&w.to[1]==='in'&&w.from[1]==='overflow');if(!w)break;head=w.from[0]}let n=1,cur=head;for(let k=0;k<20;k++){const w=b.wires.find(w=>w.from[0]===cur&&w.from[1]==='overflow');if(!w)break;n++;cur=w.to[0]}return n}
 function heldTxt(){const fs=((S.an&&S.an.fingers)||[]).filter(c=>S.ctx.fingers&&S.ctx.fingers[c.id]).map(c=>c.label||'?');return fs.length?' ('+fs.join(' + ')+')':''}
 // a Database on a function's path lets the wielder pick an entry before firing
-function pickHTML(f){const st=f.run&&f.run.status||{},RF=refs();let h='';for(const id in st){const pl=st[id].pickable;if(!pl||!pl.length)continue;
+function pickHTML(f){if(!f.id||f.incoming)return '';const st=f.run&&f.run.status||{},RF=refs();let h='';for(const id in st){const pl=st[id].pickable;if(!pl||!pl.length)continue;
   const nm=RF[id]||((S.an&&S.an.owner&&RF[S.an.owner[id]])||'')+' database';h+=`<div class="row pickrow"><label>${esc(nm)}: pick</label><select data-pick="${esc(id)}">${pl.map(e=>`<option value="${esc(e.id)}"${st[id].picked===e.id?' selected':''}>${esc(e.name)} · ${esc(e.id)}</option>`).join('')}</select></div>`}
   return h?`<div class="picks">${h}</div>`:''}
 function pktHTML(pk){const RF=refs(),lab=id=>RF[id]||(S.an&&S.an.owner&&RF[S.an.owner[id]]?RF[S.an.owner[id]]+' ›':'');

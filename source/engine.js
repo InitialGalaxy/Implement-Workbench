@@ -2228,7 +2228,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   }
   if (s.spell === 'message' && network) {
     if (comp.type === 'uplink') R.outcome = { ok: false, msg: 'Towers carry packages, not live calls.' };
-    else if (ctx.recipient === 'local') R.outcome = { ok: true, msg: `Line open with ${ctx.recipientName || 'the recipient'}${s.mods.sustain && s.mods.sustain.ext > 6 ? `: a live two-way call for up to ${dur(s.mods.sustain.ext)}` : ' for one message and reply'}.` };
+    else if (ctx.recipient === 'local') R.outcome = { ok: true, msg: `Line open with ${(s.data && s.data.addressed && s.data.recipient) || ctx.recipientName || 'the recipient'}${s.mods.sustain && s.mods.sustain.ext > 6 ? `: a live two-way call for up to ${dur(s.mods.sustain.ext)}` : ' for one message and reply'}.` };
     else if (ctx.recipient === 'unknown') R.outcome = { ok: false, msg: 'No transponder answers to that signature.' };
     else R.outcome = { ok: false, msg: 'No answer: the recipient is beyond the 1-mile local wave. Calls don\'t route through towers.' };
   }
@@ -2236,7 +2236,7 @@ function resolve(s, comp, p, ctx, lib, board) {
 }
 
 function route(comp, s, ctx, lib, it) {
-  const who = ctx.recipientName || 'the recipient';
+  const who = (s.data && s.data.addressed && s.data.recipient) || ctx.recipientName || 'the recipient';
   if (comp.type === 'antenna') {
     if (ctx.recipient === 'local') return { ok: true, msg: `${it.name} rides the local wave and arrives beside ${who}'s transponder. No extra cost for distance.` };
     return { ok: false, msg: `${who} isn't on the local wave, and there's no fallback route, so the package bounces back. Add a Fallback Router and a Tower Uplink.` };
