@@ -1172,7 +1172,7 @@ function cleanBoard(b) {
 const PKT_TYPES = ['call', 'parcel', 'signal', 'beacon', 'spell'];
 function cleanPacket(x) { if (!x || typeof x !== 'object') return null; const t = v => v == null ? null : String(v).slice(0, 80);
   const idp = v => v && typeof v === 'object' && v.id ? { id: t(v.id), name: t(v.name) || t(v.id), race: t(v.race) || '', age: t(v.age) || '' } : null;
-  return { type: PKT_TYPES.includes(x.type) ? x.type : 'signal', sender: idp(x.sender), recipientId: t(x.recipientId), recipient: t(x.recipient), spell: t(x.spell), item: t(x.item), via: t(x.via) }; }
+  return { type: PKT_TYPES.includes(x.type) ? x.type : 'signal', sender: idp(x.sender), recipientId: t(x.recipientId), recipient: t(x.recipient), spell: t(x.spell), item: t(x.item), via: t(x.via), pid: t(x.pid) }; }
 function cleanCtx(ctx) {
   const d = defaultCtx(), c = Object.assign({}, d, ctx && typeof ctx === 'object' ? ctx : {});
   const oneOf = (k, list) => { if (!list.includes(c[k])) c[k] = d[k]; };
@@ -1854,8 +1854,9 @@ function run(board, pressed, ctx, lib) {
         const L = ctx.live && ctx.live.ids, over = L && Object.prototype.hasOwnProperty.call(L, id) ? L[id] : undefined;
         const engraved = p.kind === 'device' ? { id: deviceId(String(p.serial || '').trim() || `${board.key || board.name || ''}/${id}`), name: String(p.name || '').trim() || 'Implement', race: '', age: '', sig: '', device: true }
           : (String(p.sig || '').trim() || String(p.name || '').trim()) ? { id: idFor(p.sig, p.name), name: p.name, race: p.race, age: p.age, sig: p.sig } : null;
-        const cur = over !== undefined ? over : engraved;
-        const notes = [], now = cur; st.engraved = engraved;
+        const cp = ctx.live && ctx.live.copyIds && ctx.live.copyIds[id]; const eng = cp ? Object.assign({ race: '', age: '', sig: '' }, cp) : engraved;
+        const cur = over !== undefined ? over : eng;
+        const notes = [], now = cur; st.engraved = eng;
         if (now) { const o = sig(0, null, 'data'); o.src = clone(s).src; o.data = Object.assign({ race: '', age: '', sig: '' }, now, { from: id }); out.data = pass(o); if (!notes.length && over) notes.push(`Set this run to ${now.name} (${now.id})`); }
         else { const o = sig(0, id, 'logic'); out.blank = pass(o); st.blank = true; if (!notes.length) notes.push('Blank: no ID set, so the blank pin is live'); }
         if (notes.length) st.note = notes.join('; ');
@@ -1878,6 +1879,7 @@ function run(board, pressed, ctx, lib) {
         if (!s.data || !s.data.addressed) { st.state = 'fail'; st.note = 'Package has no address; fit a Packet Encoder before the router'; break; }
         const o = clone(s);
         if (s.data.noRecipient) { out.fallback = pass(o); st.note = 'The package has no recipient, so nothing answers on the local wave: it goes out the fallback pin'; }
+        else if (ctx.linked && Array.isArray(ctx.localIds)) { if (ctx.localIds.includes(s.data.recipientId)) { out.local = pass(o); st.note = 'Recipient answered on the local wave'; } else { out.fallback = pass(o); st.note = 'No answer on the local wave, so the package goes out the fallback pin'; } }
         else if (ctx.recipient === 'local') { out.local = pass(o); st.note = 'Recipient answered on the local wave'; }
         else { out.fallback = pass(o); st.note = 'No local answer, so the package goes out the fallback pin'; }
         break;
@@ -2142,7 +2144,7 @@ function resolve(s, comp, p, ctx, lib, board) {
     R.title = 'Signal sent'; R.text = `Sends a signal packet${d.sender ? ` from ${d.sender.name} (${d.sender.id})` : ''} to ${who} ${comp.type === 'antenna' ? 'on the local wave' : 'through the tower network'}. It carries no spell, only the fact that it was sent.`;
     R.wave = { type: 'signal', sender: d.sender ? { id: d.sender.id, name: d.sender.name, race: d.sender.race, age: d.sender.age } : null, recipientId: d.recipientId || null, recipient: d.recipient || null, via: comp.type };
     if (d.noRecipient) { R.outcome = route(comp, s, ctx, lib, {}); } else if (comp.type === 'uplink') R.outcome = route(comp, s, ctx, lib, { name: 'The signal' });
-    else if (ctx.recipient !== 'local') R.outcome = { ok: false, msg: `${who} isn't on the local wave, so the signal goes unheard.` };
+    else if (ctx.recipient !== 'local' && !ctx.linked) R.outcome = { ok: false, msg: `${who} isn't on the local wave, so the signal goes unheard.` };
     return R;
   }
   if (!s.spell) {
@@ -2356,6 +2358,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (s.spell === 'message' && network) {
     if (s.data && s.data.addressed && s.data.noRecipient) R.outcome = { ok: false, msg: 'No one to call: the package has no recipient. Wire a Database of contacts into the encoder\'s to pin.' };
     else if (comp.type === 'uplink') R.outcome = { ok: false, msg: 'Towers carry packages, not live calls.' };
+    else if (ctx.linked) R.outcome = { ok: true, msg: `Calling ${(s.data && s.data.addressed && s.data.recipient) || 'the recipient'} on the local wave.` };
     else if (ctx.recipient === 'local') R.outcome = { ok: true, msg: `Line open with ${(s.data && s.data.addressed && s.data.recipient) || 'the recipient'}${s.mods.sustain && s.mods.sustain.ext > 6 ? `: a live two-way call for up to ${dur(s.mods.sustain.ext)}` : ' for one message and reply'}.` };
     else if (ctx.recipient === 'unknown') R.outcome = { ok: false, msg: 'No transponder answers to that signature.' };
     else R.outcome = { ok: false, msg: 'No answer: the recipient is beyond the 1-mile local wave. Calls don\'t route through towers.' };
@@ -2364,6 +2367,8 @@ function resolve(s, comp, p, ctx, lib, board) {
 }
 
 function route(comp, s, ctx, lib, it) {
+  if (ctx.linked && !(s.data && s.data.addressed && s.data.noRecipient)) { const who0 = (s.data && s.data.addressed && s.data.recipient) || 'the recipient';
+    return { ok: true, msg: comp.type === 'uplink' ? `Handed to the nearest tower for ${who0}.` : `Broadcast on the local wave for ${who0}.` }; }
   if (s.data && s.data.addressed && s.data.noRecipient) return { ok: false, msg: comp.type === 'uplink' ? 'The tower can\'t route a package with no recipient, so it is held as undeliverable. Wire a Database of contacts into the encoder\'s to pin.' : 'The package has no recipient, so no transponder accepts it. Wire a Database of contacts into the encoder\'s to pin.' };
   const who = (s.data && s.data.addressed && s.data.recipient) || 'the recipient';
   if (comp.type === 'antenna') {
@@ -2612,46 +2617,84 @@ Live.prototype.drainInbox = function () {
     this.events.push(ev); got.push(ev); }
   return got;
 };
-// Two implements running live side by side: waves one broadcasts reach the other if it is in range.
-const LINK_DIST = ['local', 'city', 'remote'];
+// Implements running live side by side. Each has a place: 'a' and 'b' are two areas of the same city, 'c' is
+// another city. Antennas reach the same area; uplinks go to a linked tower in the same city (its mast decides how far
+// it rebroadcasts), or to the library's tower if none is linked. Each wave is heard once per implement.
+const LINK_DIST = ['local', 'city', 'remote'], LINK_PLACES = ['a', 'b', 'c'];
+let PKT_SEQ = 0;
 function LiveLink(boards, opts) {
-  opts = opts || {}; this.lib = Array.isArray(opts.lib) ? opts.lib : []; this.dist = LINK_DIST.includes(opts.dist) ? opts.dist : 'local';
-  const ctxs = opts.ctxs || [];
-  this.sides = boards.slice(0, 2).map((b, i) => { const L = new Live(b, Object.assign({}, ctxs[i] || {}, { recipient: this.dist }), this.lib); L.name = (b && b.name) || (i ? 'Implement B' : 'Implement A'); return L; });
-  this.t = 0; this.log = []; this.nextRound = 0;
+  opts = opts || {}; this.lib = Array.isArray(opts.lib) ? opts.lib : [];
+  const dist = LINK_DIST.includes(opts.dist) ? opts.dist : 'local', dp = { local: ['a', 'a'], city: ['a', 'b'], remote: ['a', 'c'] }[dist];
+  const ctxs = opts.ctxs || [], places = opts.places || [], copies = opts.copyIds || [];
+  this.sides = boards.map((b, i) => { const L = new Live(b, Object.assign({}, ctxs[i] || {}, { recipient: 'local', linked: true }), this.lib);
+    L.name = opts.names && opts.names[i] || (b && b.name) || `Implement ${i + 1}`; L.place = LINK_PLACES.includes(places[i]) ? places[i] : (dp[i] || 'a');
+    L.copyIds = Object.assign({}, copies[i] || {}); L.seen = new Set(); return L; });
+  this.t = 0; this.log = []; this.nextRound = 0; this.towerMemo = null;
 }
-LiveLink.prototype.reach = function (pkt) {
-  // can a wave from one implement reach the other at this distance?
-  if (pkt.via === 'antenna' || pkt.type === 'beacon') return this.dist === 'local' ? { ok: true, delay: 0 } : { ok: false, why: 'The other implement is beyond the 1-mile local wave' };
-  if (pkt.via === 'uplink') { if (!pkt.recipientId) return { ok: false, why: 'Towers only route packages with a recipient' };
-    const tw = findTower(this.lib); if (!tw || !tw.ok) return { ok: false, why: tw ? `Tower "${tw.name}" is down` : 'No transfer tower in the library' };
-    const t = tw.tower; if (this.dist === 'city' && t.reach !== 'city') return { ok: false, why: `Tower "${tw.name}" only reaches its district` };
-    if (this.dist === 'remote' && !t.link) return { ok: false, why: `Tower "${tw.name}" isn't linked to other cities` };
-    return { ok: true, delay: 6 - (this.t % 6) }; }
-  return { ok: false, why: 'Not sent on the network' };
+Object.defineProperty(LiveLink.prototype, 'dist', { get() { const p = this.sides.map(L => L.place); return p[0] === p[1] ? 'local' : (p[0] === 'c') !== (p[1] === 'c') ? 'remote' : 'city'; },
+  set(v) { const dp = { local: ['a', 'a'], city: ['a', 'b'], remote: ['a', 'c'] }[v]; if (dp) this.sides.forEach((L, i) => { if (i < 2) L.place = dp[i]; }); } });
+const cityOf = p => p === 'c' ? 2 : 1;
+LiveLink.prototype.liveCtx = function (L) { return Object.assign({}, L.ctx, { live: { store: L.store, held: L.held, heat: L.heat, counts: L.counts, seq: L.seq, tripped: {}, learned: L.learned, ids: L.ids, copyIds: L.copyIds } }); };
+LiveLink.prototype.towerOf = function (i) {
+  // a linked implement is a tower if its relay mast is online
+  if (!this.towerMemo || this.towerMemo.t !== this.t) this.towerMemo = { t: this.t, v: {} };
+  if (this.towerMemo.v[i] !== undefined) return this.towerMemo.v[i];
+  let tw = null; const L = this.sides[i];
+  if (L.board.comps.some(c => c.type === 'mast')) { try { const an = analyse(L.board, this.liveCtx(L), this.lib); const r = an.passive.results.find(x => x.ok && x.tower); if (r) tw = r.tower; } catch (e) {} }
+  return this.towerMemo.v[i] = tw;
+};
+LiveLink.prototype.reach = function (from, pkt) {
+  // who hears a wave from implement `from`: [{to, delay}] plus the route it took
+  const L = this.sides[from], out = [], others = this.sides.map((x, j) => j).filter(j => j !== from);
+  if (pkt.via === 'antenna' || pkt.type === 'beacon') { for (const j of others) if (this.sides[j].place === L.place) out.push({ to: j, delay: 0 });
+    return { to: out, why: out.length ? null : 'No other implement is in this area (the local wave reaches about 1 mile)' }; }
+  if (pkt.via === 'uplink') {
+    if (!pkt.recipientId) return { to: [], why: 'Towers only route packages with a recipient' };
+    const delay = 6 - (this.t % 6) || 6;
+    const towers = others.filter(j => this.towerOf(j) && cityOf(this.sides[j].place) === cityOf(L.place));
+    if (towers.length) { const T = towers[0], tw = this.towerOf(T), TP = this.sides[T].place, name = this.sides[T].name;
+      if (!tw.scanner) return { to: [], why: `${name} has no Signature Scanner, so the package sits unread`, via: T };
+      for (const j of others) { if (j === T) continue; const P = this.sides[j].place;
+        const ok = P === TP || (tw.reach === 'city' && cityOf(P) === cityOf(TP)) || (tw.link && cityOf(P) !== cityOf(TP));
+        if (ok) out.push({ to: j, delay }); }
+      return { to: out, via: T, why: out.length ? null : `${name} can't reach any other implement from where it is` }; }
+    const tw = findTower(this.lib); if (!tw || !tw.ok) return { to: [], why: tw ? `Tower "${tw.name}" is down` : 'No tower is linked or in the library' };
+    const t = tw.tower;
+    for (const j of others) { const P = this.sides[j].place; const ok = cityOf(P) !== cityOf(L.place) ? t.link : (P === L.place || t.reach === 'city'); if (ok) out.push({ to: j, delay }); }
+    return { to: out, why: out.length ? null : `Tower "${tw.name}" can't reach any other implement` }; }
+  return { to: [], why: 'Not sent on the network' };
 };
 LiveLink.prototype.exchange = function () {
-  this.sides.forEach((L, i) => { const other = this.sides[1 - i];
-    for (const o of L.outbox.splice(0)) { const rc = o.ok ? this.reach(o.pkt) : { ok: false, why: o.why };
-      const e = { t: this.t, from: i, to: 1 - i, pkt: o.pkt, ok: rc.ok, why: rc.why || null, fn: o.fn };
-      this.log.push(e); if (rc.ok) other.deliver(o.pkt, rc.delay); } });
-  if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
+  this.sides.forEach((L, i) => {
+    for (const o of L.outbox.splice(0)) { const pkt = Object.assign({}, o.pkt); pkt.pid = pkt.pid || `${i}.${++PKT_SEQ}`;
+      const rc = o.ok ? this.reach(i, pkt) : { to: [], why: o.why };
+      const e = { t: this.t, from: i, to: rc.to.map(x => x.to), via: rc.via != null ? rc.via : null, pkt, ok: rc.to.length > 0, why: rc.why || null, fn: o.fn };
+      this.log.push(e); for (const x of rc.to) { const Y = this.sides[x.to]; if (Y.seen.has(pkt.pid)) continue; Y.seen.add(pkt.pid); Y.deliver(pkt, x.delay); } } });
+  if (this.log.length > 600) this.log.splice(0, this.log.length - 600);
 };
 LiveLink.prototype.beacons = function () {
   // antennas with a powered ID line announce it once a round
-  this.sides.forEach((L, i) => { let an; try { an = analyse(L.board, Object.assign({}, L.ctx, { live: { store: L.store, held: L.held, heat: L.heat, counts: L.counts, seq: L.seq, tripped: {}, learned: L.learned, ids: L.ids } }), this.lib); } catch (e) { return; }
+  this.sides.forEach(L => { let an; try { an = analyse(L.board, this.liveCtx(L), this.lib); } catch (e) { return; }
     for (const c of L.board.comps) if (c.type === 'idrune') { const st = an.passive.status[c.id] || {}; if (st.resetId) delete L.ids[c.id]; else if (st.setId) L.ids[c.id] = st.setId; }
-    for (const r of an.passive.results) if (r.ok && r.wave && r.wave.type === 'beacon') L.outbox.push({ t: L.t, pkt: r.wave, ok: true, fn: 'Beacon' }); });
+    for (const r of an.passive.results) if (r.ok && r.wave && r.wave.type === 'beacon') L.outbox.push({ t: L.t, pkt: Object.assign({ pid: `b${++PKT_SEQ}` }, r.wave), ok: true, fn: 'Beacon' }); });
 };
+// the IDs an implement answers to right now (learned, copy or engraved), for routers deciding what is local
+LiveLink.prototype.idsOf = function (L) { const out = [];
+  for (const c of L.board.comps) if (c.type === 'idrune') { const p = cleanParams('idrune', c.params);
+    const v = Object.prototype.hasOwnProperty.call(L.ids, c.id) ? L.ids[c.id] : L.copyIds[c.id] ? L.copyIds[c.id] : p.kind === 'device' ? { id: deviceId(String(p.serial || '').trim() || `${L.board.key || L.board.name || ''}/${c.id}`) } : (String(p.sig || '').trim() || String(p.name || '').trim()) ? { id: idFor(p.sig, p.name) } : null;
+    if (v && v.id) out.push(v.id); } return out; };
+LiveLink.prototype.updateLocal = function () { const ids = this.sides.map(L => this.idsOf(L));
+  this.sides.forEach((L, i) => { L.ctx = Object.assign({}, L.ctx, { linked: true, recipient: 'local', localIds: [].concat(...this.sides.map((X, j) => j !== i && X.place === L.place ? ids[j] : [])) }); }); };
 LiveLink.prototype.step = function (dt) {
+  this.updateLocal();
   if (this.t + 1e-9 >= this.nextRound) { this.beacons(); this.nextRound = (Math.floor(this.t / 6 + 1e-9) + 1) * 6; }
   this.exchange(); for (const L of this.sides) L.step(dt); this.t += dt; this.exchange();
 };
-LiveLink.prototype.fire = function (side, swId) { const L = this.sides[side]; const f = L.fire(swId, this.lib); this.exchange(); return f; };
+LiveLink.prototype.fire = function (side, swId) { this.updateLocal(); const L = this.sides[side]; const f = L.fire(swId, this.lib); this.exchange(); return f; };
 // Fire one trigger using the live charge; empties the capacitors and cores it drew from.
 Live.prototype.fire = function (swId, lib) {
   const tripped = {}; for (const k in this.tripT) { const c = this.board.comps.find(x => x.id === k); if (c && this.t - this.tripT[k] < +cleanParams('breaker', c.params).reset) tripped[k] = true; }
-  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped, learned: this.learned, ids: this.ids } });
+  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped, learned: this.learned, ids: this.ids, copyIds: this.copyIds } });
   for (const id in this.cracked) if (this.cracked[id]) return { results: [{ ok: false, title: 'Cracked', fail: `${COMP[(this.board.comps.find(c => c.id === id) || {}).type || 'cap'].name} is cracked from heat. Reset the live run to repair it.` }], sources: {} };
   const an = analyse(this.board, ctx, lib);
   const f = an.fns.find(x => x.id === swId); if (!f) return null;
