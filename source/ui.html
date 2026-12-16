@@ -901,7 +901,7 @@ function ctxControls(){
   const opt=(o,v)=>Object.entries(o).map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${esc(n)}</option>`).join('');
   if(has('lock'))h+=`<div class="row"><label>Holder</label><select data-ctx="bonded"><option value="1"${S.ctx.bonded?' selected':''}>Bonded owner</option><option value="0"${!S.ctx.bonded?' selected':''}>Someone else</option></select></div>`;
   if(has('router')||has('encoder')||b.comps.some(c=>c.type==='matrix'&&(c.params||{}).spell==='message')){h+=`<div class="small muted" style="margin-top:8px">Outgoing</div>`;
-    {const encs=b.comps.filter(c=>c.type==='encoder');const allTo=encs.length&&encs.every(e=>b.wires.some(w=>w.to[0]===e.id&&w.to[1]==='to'));if(!allTo)h+=`<div class="row"><label>Recipient</label><input type="text" data-ctx="recipientName" value="${esc(S.ctx.recipientName)}"></div>`;}
+
     h+=`<div class="row"><label>Recipient is</label><select data-ctx="recipient">${opt(IW.RECIPIENTS,S.ctx.recipient)}</select></div>`;
     if(b.comps.some(c=>c.type==='matrix'&&(c.params||{}).spell==='vortexwarp'))h+=`<div class="row"><label>Thing to send</label><select data-ctx="item">${opt(Object.fromEntries(Object.entries(IW.ITEMS).map(([k,v])=>[k,v.name])),S.ctx.item)}</select></div>`;
   }

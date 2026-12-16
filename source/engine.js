@@ -825,7 +825,7 @@ const INFO = {
   },
   encoder: {
     short: "Packs a payload and sender into an addressed package.",
-    desc: "Packs a payload, the sender's ID and the recipient into one addressed package. With no contact on its to pin it uses the Recipient set under Situation. Costs 1 SP.",
+    desc: "Packs a payload, the sender's ID and the recipient into one addressed package. With nothing on its to pin the package has no recipient and no transponder will accept it. Costs 1 SP.",
     pins: {"in": "The payload: the spell or object to send.", "id": "The sender's identity, from an Identity Rune.", "to": "The recipient, picked from a Database of contacts.", "out": "The addressed package."},
   },
   router: {
@@ -1831,8 +1831,9 @@ function run(board, pressed, ctx, lib) {
         if (s0.kind === 'data') { st.state = 'fail'; st.note = 'Needs a powered payload on the in pin (data goes on the id pin)'; break; }
         const s = drawFrom(s0, def.draw); if (!s) break;
         const toS = one('to'), ent = toS && toS.data && toS.data.entry;
-        const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ent ? ent.name : (ctx.recipientName || 'recipient'), recipientId: ent ? ent.id : null });
-        if (toS && !ent) st.warn = 'The to pin has no picked contact on it (wire a Database\'s picked pin)';
+        const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ent ? ent.name : null, recipientId: ent ? ent.id : null, noRecipient: !ent });
+        if (toS && !ent) st.warn = 'The to pin has no picked contact on it, so the package has no recipient (wire a Database\'s picked pin)';
+        else if (!toS) st.warn = 'Nothing on the to pin: the package has no recipient, so no transponder will accept it. Wire a Database of contacts into to';
         if (idS && idS.hops) o.hops = idS.hops.slice();
         if (!idS || !idS.data) st.warn = 'No sender ID on the id pin: packages go out anonymous and can\'t be returned';
         out.out = pass(o); break;
@@ -1841,7 +1842,8 @@ function run(board, pressed, ctx, lib) {
         const s = one('in'); if (!powered(s)) break;
         if (!s.data || !s.data.addressed) { st.state = 'fail'; st.note = 'Package has no address; fit a Packet Encoder before the router'; break; }
         const o = clone(s);
-        if (ctx.recipient === 'local') { out.local = pass(o); st.note = 'Recipient answered on the local wave'; }
+        if (s.data.noRecipient) { out.fallback = pass(o); st.note = 'The package has no recipient, so nothing answers on the local wave: it goes out the fallback pin'; }
+        else if (ctx.recipient === 'local') { out.local = pass(o); st.note = 'Recipient answered on the local wave'; }
         else { out.fallback = pass(o); st.note = 'No local answer, so the package goes out the fallback pin'; }
         break;
       }
@@ -2274,8 +2276,9 @@ function resolve(s, comp, p, ctx, lib, board) {
     R.outcome = { ok: false, msg: 'A creature-targeting transfer on the network is refused: fit an Object Targeter.' };
   }
   if (s.spell === 'message' && network) {
-    if (comp.type === 'uplink') R.outcome = { ok: false, msg: 'Towers carry packages, not live calls.' };
-    else if (ctx.recipient === 'local') R.outcome = { ok: true, msg: `Line open with ${(s.data && s.data.addressed && s.data.recipient) || ctx.recipientName || 'the recipient'}${s.mods.sustain && s.mods.sustain.ext > 6 ? `: a live two-way call for up to ${dur(s.mods.sustain.ext)}` : ' for one message and reply'}.` };
+    if (s.data && s.data.addressed && s.data.noRecipient) R.outcome = { ok: false, msg: 'No one to call: the package has no recipient. Wire a Database of contacts into the encoder\'s to pin.' };
+    else if (comp.type === 'uplink') R.outcome = { ok: false, msg: 'Towers carry packages, not live calls.' };
+    else if (ctx.recipient === 'local') R.outcome = { ok: true, msg: `Line open with ${(s.data && s.data.addressed && s.data.recipient) || 'the recipient'}${s.mods.sustain && s.mods.sustain.ext > 6 ? `: a live two-way call for up to ${dur(s.mods.sustain.ext)}` : ' for one message and reply'}.` };
     else if (ctx.recipient === 'unknown') R.outcome = { ok: false, msg: 'No transponder answers to that signature.' };
     else R.outcome = { ok: false, msg: 'No answer: the recipient is beyond the 1-mile local wave. Calls don\'t route through towers.' };
   }
@@ -2283,7 +2286,8 @@ function resolve(s, comp, p, ctx, lib, board) {
 }
 
 function route(comp, s, ctx, lib, it) {
-  const who = (s.data && s.data.addressed && s.data.recipient) || ctx.recipientName || 'the recipient';
+  if (s.data && s.data.addressed && s.data.noRecipient) return { ok: false, msg: comp.type === 'uplink' ? 'The tower can\'t route a package with no recipient, so it is held as undeliverable. Wire a Database of contacts into the encoder\'s to pin.' : 'The package has no recipient, so no transponder accepts it. Wire a Database of contacts into the encoder\'s to pin.' };
+  const who = (s.data && s.data.addressed && s.data.recipient) || 'the recipient';
   if (comp.type === 'antenna') {
     if (ctx.recipient === 'local') return { ok: true, msg: `${it.name} rides the local wave and arrives beside ${who}'s transponder. No extra cost for distance.` };
     return { ok: false, msg: `${who} isn't on the local wave, and there's no fallback route, so the package bounces back. Add a Fallback Router and a Tower Uplink.` };
