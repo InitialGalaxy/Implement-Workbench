@@ -12,6 +12,13 @@ const MANA_PER_SP = 60;
 // Crystal grades: mana per second (placeholder values, tune later)
 const CRYSTALS = [[0.25, '0.25 mana/s · chip crystal'], [0.5, '0.5 mana/s · shard crystal (rare)'], [1, '1 mana/s · rod crystal (very rare)'], [2, '2 mana/s · cut crystal (legendary)'], [5, '5 mana/s · pillar crystal (city-grade)'], [15, '15 mana/s · tuned city crystal (priceless)']];
 // dragon systems: amplify mana and attune it, at the cost of heat
+// Monster cores, matching the DnD Codex: a core holds (CR - 5) x quality SP (rounded down) and sells for
+// 2 gp per lb x its weight (5 lb x size^3) x 2^(CR / 3) x a quality multiplier.
+const CORE_SIZES = ['Small', 'Medium', 'Large', 'Huge', 'Gargantuan'], CORE_SIZE_N = { Small: 0.5, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
+const CORE_Q = [['crude', 'Crude'], ['poor', 'Poor'], ['common', 'Common'], ['fine', 'Fine'], ['exquisite', 'Exquisite']];
+const CORE_Q_SP = { crude: 0.5, poor: 0.75, common: 1, fine: 1.25, exquisite: 1.5 }, CORE_Q_GP = { crude: 0.3, poor: 0.7, common: 1, fine: 2, exquisite: 2 };
+const coreSP = p => Math.max(0, Math.floor((Math.max(6, +p.cr || 11) - 5) * (CORE_Q_SP[p.quality] || 1) + 1e-9));
+const coreGp = p => Math.round(2 * 5 * Math.pow(CORE_SIZE_N[p.size] || 1, 3) * Math.pow(2, (+p.cr || 11) / 3) * (CORE_Q_GP[p.quality] || 1));
 const QUALITY = [['crude', 'Crude · ×2'], ['poor', 'Poor · ×4'], ['normal', 'Normal · ×8'], ['fine', 'Fine · ×16'], ['exquisite', 'Exquisite · ×32']];
 const QMULT = { crude: 2, poor: 4, normal: 8, fine: 16, exquisite: 32 }, QGP = { crude: 100, poor: 300, normal: 1200, fine: 5000, exquisite: 20000 }, QNAME = { crude: 'Crude', poor: 'Poor', normal: 'Normal', fine: 'Fine', exquisite: 'Exquisite' };
 const isTrig = t => t === 'switch' || t === 'sigswitch' || t === 'smarttrig';
@@ -311,7 +318,8 @@ const COMP = {
     params: { cap: P('Holds (spell points)', 'select', 10, [[3, '3 SP · 180 mana'], [6, '6 SP · 360 mana'], [10, '10 SP · 600 mana'], [20, '20 SP · 1,200 mana'], [50, '50 SP · 3,000 mana'], [100, '100 SP · 6,000 mana']]),
       flow: P('Feeds out up to (mana/s)', 'select', 30, [[5, '5 mana/s'], [10, '10 mana/s'], [30, '30 mana/s'], [60, '60 mana/s'], [120, '120 mana/s'], [200, '200 mana/s'], [500, '500 mana/s']]) } },
   core: { cat: 'Power', name: 'Monster Core', tag: 'CORE', ins: [], outs: ['out'], gp: 25,
-    params: { grade: P('Stored spell points', 'select', 12, [[6, '6 · weak core'], [12, '12 · common core'], [24, '24 · strong core'], [48, '48 · greater core']]),
+    params: { cr: P('From a creature of CR', 'select', 11, Array.from({ length: 25 }, (_, i) => i + 6).map(n => [n, `CR ${n}`])), size: P('Creature size', 'select', 'Medium', CORE_SIZES.map(z => [z, z])),
+      quality: P('Harvest quality', 'select', 'common', CORE_Q.map(([k, n]) => [k, n])),
       pulse: P('SP released per use', 'number', 2, null, { min: 1, max: 13 }), el: P('Core type', 'select', 'none', coreEl) } },
   wielder: { cat: 'Power', name: 'Manual Intake', tag: 'MANUAL', ins: [], outs: ['out'], gp: 10,
     params: { spend: P('Spell points put in per use', 'number', 2, null, { min: 0.5, max: 13, step: 0.5 }) } },
@@ -591,7 +599,7 @@ const INFO = {
   },
   core: {
     short: 'A monster core used as a one-use battery.',
-    desc: 'A core harvested from a monster and used as a battery. It holds a fixed number of spell points, releases a set amount each use, and does not recharge. A core\'s element is carried into whatever it powers. Feed it into a capacitor to draw on it like a bank.',
+    desc: 'A core harvested from a monster and used as a one-use battery, priced and sized the same way as in the DnD Codex. It holds (CR − 5) spell points, times its harvest quality (Crude ×0.5, Poor ×0.75, Common ×1, Fine ×1.25, Exquisite ×1.5), rounded down. Its value is 2 gp per pound of core (5 lb × size³) doubled every 3 CR, times a quality multiplier (Crude ×0.3, Poor ×0.7, Common ×1, Fine and Exquisite ×2). It releases a set amount each use and does not recharge. A core\'s element is carried into what it powers.',
     pins: { out: 'One release of the set size each time the circuit fires.' },
   },
   wielder: {
@@ -1003,7 +1011,7 @@ function gpFor(c) {
     case 'battery': return Math.round(25 * Math.pow(+p.cap, 2) + 2 * Math.pow(+p.flow, 1.4));   // storage is rare: a 6th-level mage holds about 32 SP
     case 'slot': return Math.round(12 * Math.pow(+p.size, 1.8) * Math.pow(Math.max(1, +p.max), 1.4));
     case 'ccell': return Math.round(12 * Math.pow(+p.size, 1.8));
-    case 'core': return Math.round(5 * Math.pow(+p.grade, 1.4));
+    case 'core': return coreGp(p);
     case 'lens': return 40 * Math.pow(3, +p.tier - 1);
     case 'proto': return 0;
     case 'organ': case 'venting': case 'ignition': return QGP[p.quality] || 1200;
@@ -1106,6 +1114,7 @@ function cleanBoard(b) {
   for (let c of Array.isArray(b.comps) ? b.comps : []) {
     if (!c || typeof c !== 'object' || !COMP[c.type] || c.id == null || seen.has(String(c.id))) continue; seen.add(String(c.id));
     if (c.type === 'switch' && c.params && c.params.mode === 'signal') c = Object.assign({}, c, { type: 'sigswitch' });
+    if (c.type === 'core' && c.params && c.params.grade != null && c.params.cr == null) c = Object.assign({}, c, { params: Object.assign({}, c.params, { cr: Math.min(30, Math.max(6, (+c.params.grade || 6) + 5)) }) }); // older cores were set by SP
     const nc = { id: String(c.id), type: c.type, x: Math.max(0, Math.min(200, Math.round(finiteNum(c.x, 0)))), y: Math.max(0, Math.min(200, Math.round(finiteNum(c.y, 0)))), params: cleanParams(c.type, c.params) };
     if (c.type === 'module' && c.ports && Array.isArray(c.ports.ins) && Array.isArray(c.ports.outs)) { const okP = a => [...new Set(a.filter(x => typeof x === 'string' && x.length && x.length < 30))].slice(0, 8); nc.ports = { ins: okP(c.ports.ins), outs: okP(c.ports.outs) }; }
     comps.push(nc);
@@ -1568,7 +1577,7 @@ function run(board, pressed, ctx, lib) {
         const o = clone(s); o.spell = 'concussion'; out.out = pass(o); break;
       }
       case 'grid': { const s = sig(1, id, 'charge'); s.regen = Infinity; s.bank = 0; sources[id] = { kind: 'grid' }; out.out = pass(s); break; }
-      case 'core': { let left = +p.grade; if (ctx.live && ctx.live.store && ctx.live.store[id] != null) left = ctx.live.store[id] / MANA_PER_SP; if (left < 0.01) { st.state = 'fail'; st.note = 'Core is spent'; break; } const s = sig(Math.min(+p.pulse, left), id, 'pulse'); s.stored = left; if (p.el !== 'none') s.el.push(p.el); sources[id] = { kind: 'core', stored: +p.grade, pulse: +p.pulse }; out.out = pass(s); break; }
+      case 'core': { let left = coreSP(p); if (ctx.live && ctx.live.store && ctx.live.store[id] != null) left = ctx.live.store[id] / MANA_PER_SP; if (left < 0.01) { st.state = 'fail'; st.note = 'Core is spent'; break; } const s = sig(Math.min(+p.pulse, left), id, 'pulse'); s.stored = left; if (p.el !== 'none') s.el.push(p.el); sources[id] = { kind: 'core', stored: coreSP(p), pulse: +p.pulse }; out.out = pass(s); break; }
       case 'wielder': { const s = sig(+p.spend, id, 'pulse'); sources[id] = { kind: 'wielder', spend: +p.spend }; out.out = pass(s); break; }
       case 'cap': {
         const s = one('in'); if (!powered(s)) break;
@@ -2341,9 +2350,9 @@ function Live(board, ctx, lib) {
   this.learned = {}; this.pending = []; this.events = [];
   this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.frozenCool = {};
   this.t = 0; this.dragonHeat = {}; this.cooled = {}; this.cooledBy = {}; this.phase = {}; this.fires = {}; this.lastFire = {}; this.runT = {}; this.held = {}; this.dropped = {}; this.upkeepPaid = {}; this.lastAdd = {}; this.store = {}; this.heat = {}; this.cracked = {}; this.flow = {}; this.inRate = {}; this.vent = {}; this.hotRate = {};
-  for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = +p.grade * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
+  for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = coreSP(p) * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
 }
-Live.prototype.capacity = function (c) { const p = cleanParams(c.type, c.params); return c.type === 'ccell' ? +p.size * MANA_PER_SP : c.type === 'slot' ? +p.size * Math.max(1, +p.max) * MANA_PER_SP : c.type === 'cap' ? +p.size * MANA_PER_SP : c.type === 'battery' ? +p.cap * MANA_PER_SP : c.type === 'core' ? +p.grade * MANA_PER_SP : 0; };
+Live.prototype.capacity = function (c) { const p = cleanParams(c.type, c.params); return c.type === 'ccell' ? +p.size * MANA_PER_SP : c.type === 'slot' ? +p.size * Math.max(1, +p.max) * MANA_PER_SP : c.type === 'cap' ? +p.size * MANA_PER_SP : c.type === 'battery' ? +p.cap * MANA_PER_SP : c.type === 'core' ? coreSP(p) * MANA_PER_SP : 0; };
 Live.prototype.graph = function () {
   // running costs of clocks and modules come from a static run of the board
   this.rate = {}; this.starved = this.starved || {}; this.items = {}; this.up = {}; this.spellOf = {}; this.autoHold = {};
@@ -2643,7 +2652,7 @@ function sheetText(board, an) {
 }
 
 registerMaterials(MATERIAL_SEED);
-const API = { registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);
