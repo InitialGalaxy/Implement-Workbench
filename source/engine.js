@@ -298,7 +298,7 @@ const coreEl = [['none', 'Plain core (no element)'], ['life', 'White slime core 
 // which pins accept logic signals (true = every pin)
 // every input pin takes one wire, except on logic parts, whose gate inputs may gather several lines
 function singlePin(c) { return !!(c && COMP[c.type] && COMP[c.type].cat !== 'Logic'); }
-const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, tlock: ['target'], database: ['lookup', 'learn'], encoder: ['id', 'to'], delay: true, counter: true, sequencer: true, smarttrig: true };
+const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, tlock: ['target'], database: ['lookup', 'learn'], encoder: ['id', 'to'], idrune: ['set', 'reset'], delay: true, counter: true, sequencer: true, smarttrig: true };
 const CHARGE_RULES = [['all', 'Every charge that reaches it'], ['exact', 'Exactly the set number'], ['upto', 'Up to the set number (wielder chooses)']];
 const STATS = [['str', 'Strength', true], ['dex', 'Dexterity', true], ['con', 'Constitution', true], ['int', 'Intelligence', false], ['wis', 'Wisdom', false], ['cha', 'Charisma', false]];
 const STAT_NAME = Object.fromEntries(STATS.map(([k, n]) => [k, n])), STAT_PHYS = Object.fromEntries(STATS.map(([k, , ph]) => [k, ph]));
@@ -429,7 +429,7 @@ const COMP = {
   contraband: { cat: 'Modifier', name: 'Contraband Ward', tag: 'CONTRA', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
   sieve: { cat: 'Modifier', name: 'Arcane Sieve', tag: 'SIEVE', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
   // ---- network & data
-  idrune: { cat: 'Network', name: 'Identity Rune', tag: 'ID', ins: ['in'], outs: ['data'], gp: 10,
+  idrune: { cat: 'Network', name: 'Identity Rune', tag: 'ID', ins: ['in', 'set', 'reset'], outs: ['data', 'blank'], gp: 10,
     params: { name: P('Name', 'text', 'Adventurer'), race: P('Race', 'text', 'Human'), age: P('Age', 'text', '24'),
       sig: P('Magical signature', 'text', 'green ember, low hum') } },
   encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id', 'to'], outs: ['out'], gp: 12, params: {}, draw: 1 },
@@ -443,7 +443,8 @@ const COMP = {
     params: { type: P('Packet', 'select', 'call', [['call', 'Incoming call'], ['parcel', 'Incoming parcel']]), from: P('From', 'text', 'Saahan'), to: P('Addressed to', 'select', 'me', [['me', 'This implement'], ['other', 'Someone else']]) } },
   scanner: { cat: 'Network', name: 'Signature Scanner', tag: 'SCAN', ins: ['in'], outs: ['out'], gp: 40, params: {}, draw: 2 },
   receiver: { cat: 'Network', name: 'Wave Receiver', tag: 'RECV', ins: ['in'], outs: ['out'], gp: 20, params: {} },
-  sigmatch: { cat: 'Network', name: 'Signature Match', tag: 'MATCH', ins: ['in', 'id'], outs: ['match', 'other'], gp: 15, params: {} },
+  sigmatch: { cat: 'Network', name: 'Signature Match', tag: 'MATCH', ins: ['in', 'id'], outs: ['match', 'other'], gp: 15,
+    params: { check: P('Compares the ID with', 'select', 'to', [['to', 'who the wave is addressed to'], ['from', 'who sent the wave']]) } },
   sorter: { cat: 'Network', name: 'Payload Sorter', tag: 'SORT', ins: ['in'], outs: ['call', 'parcel'], gp: 6, params: {} },
   modin: { cat: 'Module', name: 'Module Input', tag: 'M-IN', ins: [], outs: ['out'], gp: 0,
     params: { pin: P('Brings in', 'select', 'in', [['in', 'Power from the chip\'s in pin'], ['link', 'The signal on the chip\'s link pin'], ['port', 'A named port (power or signal)']]), name: P('Port name', 'text', 'power', null, { showIf: ['pin', ['port']] }), kind: P('Port carries', 'select', 'power', [['power', 'Power (mana or charges)'], ['signal', 'A logic signal']], { showIf: ['pin', ['port']] }), test: P('Standalone test supply (mana/s)', 'number', 100, null, { min: 0, max: 100000 }) } },
@@ -820,13 +821,13 @@ const INFO = {
   },
   idrune: {
     short: "Stores the owner's identity as data.",
-    desc: "Stores its owner's name, race and age, with an ID number generated from their magical signature. It runs on a trickle of power and gives out data rather than mana.",
-    pins: {"in": "A trickle of power.", "data": "The owner's identity, as data."},
+    desc: "Holds an identity: a name, race and age, with an ID number generated from a magical signature. It runs on a trickle of power and gives out data rather than mana. Engrave it with someone's details, or leave the name and signature empty to make a blank rune that learns an ID from its set pin, such as the device it pairs with or the owner of a new transponder. A learned ID lasts until the reset pin is used (or the live run is reset).",
+    pins: {"in": "A trickle of power.", "set": "A wave or data line carrying an ID (a sender, a beacon, an Identity Rune or a picked contact); the rune takes that ID.", "reset": "A signal here forgets a learned ID and goes back to what is engraved (blank if nothing is).", "data": "The identity it holds, as data.", "blank": "A logic signal while it holds no ID."},
   },
   encoder: {
     short: "Packs a payload and sender into an addressed package.",
-    desc: "Packs a payload, the sender's ID and the recipient into one addressed package. With nothing on its to pin the package has no recipient and no transponder will accept it. Costs 1 SP.",
-    pins: {"in": "The payload: the spell or object to send.", "id": "The sender's identity, from an Identity Rune.", "to": "The recipient, picked from a Database of contacts.", "out": "The addressed package."},
+    desc: "Packs a payload, the sender's ID and the recipient into one addressed package. The recipient comes from the to pin: a contact picked from a Database, an Identity Rune, or an incoming wave (to reply to whoever sent it). With nothing on its to pin the package has no recipient and no transponder will accept it. An addressed package with no spell in it goes out as a signal. Costs 1 SP.",
+    pins: {"in": "The payload: a spell, an object to send, or just power for a signal.", "id": "The sender's identity, from an Identity Rune.", "to": "The recipient: a picked contact, an Identity Rune, or an incoming wave to reply to.", "out": "The addressed package."},
   },
   router: {
     short: "Sends a package locally, or to a fallback route.",
@@ -836,7 +837,7 @@ const INFO = {
   database: {
     short: "Holds records by ID: contacts, materials or anything else.",
     desc: "A table of records, each an ID with a name: contacts, materials or anything else. Devices only ever pass IDs around; a Database is how an implement knows what an ID means. A material database can use its own entries or the whole Materials menu as a master database. Entries learned during a live run last until the run is reset.",
-    pins: {"in": "Power; functions running through it get a pick list on the Test bench.", "lookup": "A packet with an ID to look up (a sensor find, a pick or a lookup request).", "learn": "A tower reply to learn from.", "picked": "The picked entry, as a packet.", "known": "Packets whose ID it knows, with the name added.", "unknown": "Packets whose ID it does not know, ready to ask a tower."},
+    pins: {"in": "Power; functions running through it get a pick list on the Test bench.", "lookup": "A packet with an ID to look up (a sensor find, a pick or a lookup request).", "learn": "A wave to learn from: a tower reply, or the sender of a call, signal or beacon.", "picked": "The picked entry, as a packet.", "known": "Packets whose ID it knows, with the name added.", "unknown": "Packets whose ID it does not know, ready to ask a tower."},
   },
   pktprobe: {
     short: "Shows the packet passing through, like a test light.",
@@ -860,13 +861,13 @@ const INFO = {
   },
   receiver: {
     short: "Listens for incoming calls and packages.",
-    desc: "Listens on the local wave, including tower rebroadcasts, and passes on whatever arrives: calls, parcels, tower replies and lookup requests. It runs on a trickle of power.",
+    desc: "Listens on the local wave, including tower rebroadcasts, and passes on whatever arrives: calls, parcels, signals, ID beacons, tower replies and lookup requests, each with its sender's ID. It runs on a trickle of power.",
     pins: {"in": "A trickle of power.", "out": "Incoming waves, as packets."},
   },
   sigmatch: {
     short: "Separates waves addressed to this holder.",
-    desc: "Compares the recipient ID on an incoming wave with the implement's own identity and separates the waves meant for this holder from the rest.",
-    pins: {"in": "Incoming waves.", "id": "This implement's identity, from an Identity Rune.", "match": "Waves addressed to this holder.", "other": "All other waves (ignored if nothing is connected)."},
+    desc: "Compares an ID on an incoming wave with an Identity Rune, and separates the waves that match from the rest. Set it to check who the wave is addressed to (for waves meant for this holder) or who sent it (to accept only a paired or trusted device).",
+    pins: {"in": "Incoming waves.", "id": "The ID to compare against, from an Identity Rune.", "match": "Waves whose ID matches.", "other": "All other waves (ignored if nothing is connected)."},
   },
   sorter: {
     short: "Separates calls from parcels.",
@@ -1055,7 +1056,7 @@ function isCoolPin(c, port) { return port === 'cool' || !!(c && (c.type === 'cju
 // wires that carry logic signals: Finger Runes, signal-mode Trigger Runes and Charge Cell full pins, and gates fed only by those
 function signalWires(board, lib) {
   const b = lib ? flatten(board, lib) : cleanBoard(board), comps = {}; b.comps.forEach(c => comps[c.id] = c); const sig = new Set();
-  const srcSig = w => { const c = comps[w.from[0]]; if (!c) return false; if (c.type === 'finger') return true; if (c.type === 'ccell' && w.from[1] === 'full') return true; if (c.type === 'sigswitch') return true; if (c.type === 'modin') { const p = cleanParams('modin', c.params); if (p.pin === 'port' && p.kind === 'signal') return true; } return false; };
+  const srcSig = w => { const c = comps[w.from[0]]; if (!c) return false; if (c.type === 'finger') return true; if (c.type === 'ccell' && w.from[1] === 'full') return true; if (c.type === 'sigswitch') return true; if (c.type === 'idrune' && w.from[1] === 'blank') return true; if (c.type === 'modin') { const p = cleanParams('modin', c.params); if (p.pin === 'port' && p.kind === 'signal') return true; } return false; };
   const PASS = ['and', 'or', 'xor', 'nand', 'nor', 'not', 'diode', 'merger'];
   for (const w of b.wires) if (srcSig(w)) sig.add(w.id);
   for (let k = 0; k < 20; k++) { let changed = false;
@@ -1147,18 +1148,24 @@ function cleanBoard(b) {
   }
   return { name: typeof b.name === 'string' && b.name.trim() ? b.name.slice(0, 120) : 'Untitled', key: b.key != null ? String(b.key) : '', lore: typeof b.lore === 'string' ? b.lore.slice(0, 4000) : '', comps, wires, ...(b.preset === true ? { preset: true } : {}), ...(typeof b.updated === 'string' && b.updated.length < 40 ? { updated: b.updated } : {}) };
 }
+// a wave that really arrived from another implement in a linked live run
+const PKT_TYPES = ['call', 'parcel', 'signal', 'beacon', 'spell'];
+function cleanPacket(x) { if (!x || typeof x !== 'object') return null; const t = v => v == null ? null : String(v).slice(0, 80);
+  const idp = v => v && typeof v === 'object' && v.id ? { id: t(v.id), name: t(v.name) || t(v.id), race: t(v.race) || '', age: t(v.age) || '' } : null;
+  return { type: PKT_TYPES.includes(x.type) ? x.type : 'signal', sender: idp(x.sender), recipientId: t(x.recipientId), recipient: t(x.recipient), spell: t(x.spell), item: t(x.item), via: t(x.via) }; }
 function cleanCtx(ctx) {
   const d = defaultCtx(), c = Object.assign({}, d, ctx && typeof ctx === 'object' ? ctx : {});
   const oneOf = (k, list) => { if (!list.includes(c[k])) c[k] = d[k]; };
   c.bonded = c.bonded !== false && c.bonded !== 'false' && c.bonded !== 0;
   oneOf('recipient', ['local', 'city', 'remote', 'unknown']); if (!ITEMS[c.item]) c.item = d.item;
-  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel', 'reply', 'lookup']); oneOf('inTo', ['me', 'other']);
+  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel', 'reply', 'lookup', 'signal', 'beacon']); oneOf('inTo', ['me', 'other']);
   if (c.held != null && c.held !== 'off') c.held = 'held'; if (c.relay != null && c.relay !== 'off') c.relay = 'on';
   c.damaged = !!c.damaged && c.damaged !== 'false';
   { const f = {}; if (c.fingers && typeof c.fingers === 'object') for (const k in c.fingers) if (c.fingers[k] === true || c.fingers[k] === 1 || c.fingers[k] === 'true') f[String(k).slice(0, 40)] = true; c.fingers = f; }
   { const u = {}; if (c.chargeUse && typeof c.chargeUse === 'object') for (const k in c.chargeUse) { const n = Math.floor(+c.chargeUse[k]); if (n >= 1 && n <= 20) u[String(k).slice(0, 40)] = n; } c.chargeUse = u; }
   for (const k of ['recipientName', 'inFrom']) c[k] = typeof c[k] === 'string' ? c[k].slice(0, 80) : d[k];
   for (const k of ['inReplyId', 'inLookupId']) if (c[k] != null) c[k] = String(c[k]).slice(0, 40);
+  if (c.inPacket != null) c.inPacket = cleanPacket(c.inPacket);
   return c;
 }
 
@@ -1283,7 +1290,9 @@ function run(board, pressed, ctx, lib) {
   for (const w of wires) { (inW[w.to[0]] = inW[w.to[0]] || []).push(w); (outW[w.from[0]] = outW[w.from[0]] || []).push(w); }
   // topological order
   const indeg = {}; board.comps.forEach(c => indeg[c.id] = 0);
-  const coolW = w => isCoolPin(comps[w.from[0]], w.from[1]);
+  const coolW0 = w => isCoolPin(comps[w.from[0]], w.from[1]);
+  const lateW = w => comps[w.to[0]] && comps[w.to[0]].type === 'idrune' && (w.to[1] === 'set' || w.to[1] === 'reset');   // memory inputs: read after the pass, so set-when-blank logic is not a loop
+  const coolW = w => coolW0(w) || lateW(w);
   for (const w of wires) if (!coolW(w)) indeg[w.to[0]]++;
   const order = [], q = board.comps.filter(c => !indeg[c.id]).map(c => c.id);
   const deg = Object.assign({}, indeg);
@@ -1822,17 +1831,22 @@ function run(board, pressed, ctx, lib) {
       }
       case 'idrune': {
         const s = one('in'); if (!powered(s)) { if (anyIn()) { st.state = 'off'; } break; }
-        const o = sig(0, null, 'data'); o.src = clone(s).src;
-        o.data = { id: idFor(p.sig, p.name), name: p.name, race: p.race, age: p.age, sig: p.sig, from: id };
-        out.data = pass(o); break;
+        const L = ctx.live && ctx.live.ids, over = L && Object.prototype.hasOwnProperty.call(L, id) ? L[id] : undefined;
+        const engraved = (String(p.sig || '').trim() || String(p.name || '').trim()) ? { id: idFor(p.sig, p.name), name: p.name, race: p.race, age: p.age, sig: p.sig } : null;
+        const cur = over !== undefined ? over : engraved;
+        const notes = [], now = cur; st.engraved = engraved;
+        if (now) { const o = sig(0, null, 'data'); o.src = clone(s).src; o.data = Object.assign({ race: '', age: '', sig: '' }, now, { from: id }); out.data = pass(o); if (!notes.length && over) notes.push(`Set this run to ${now.name} (${now.id})`); }
+        else { const o = sig(0, id, 'logic'); out.blank = pass(o); st.blank = true; if (!notes.length) notes.push('Blank: no ID set, so the blank pin is live'); }
+        if (notes.length) st.note = notes.join('; ');
+        break;
       }
       case 'encoder': {
         const s0 = one('in'), idS = one('id'); if (!powered(s0)) break;
         if (s0.kind === 'data') { st.state = 'fail'; st.note = 'Needs a powered payload on the in pin (data goes on the id pin)'; break; }
         const s = drawFrom(s0, def.draw); if (!s) break;
-        const toS = one('to'), ent = toS && toS.data && toS.data.entry;
+        const toS = one('to'), ent = toS && toS.data && !toS.data.addressed ? idFromWave(toS) : null;
         const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ent ? ent.name : null, recipientId: ent ? ent.id : null, noRecipient: !ent });
-        if (toS && !ent) st.warn = 'The to pin has no picked contact on it, so the package has no recipient (wire a Database\'s picked pin)';
+        if (toS && !ent) st.warn = 'The to pin carries no ID, so the package has no recipient (wire a Database\'s picked pin or an Identity Rune)';
         else if (!toS) st.warn = 'Nothing on the to pin: the package has no recipient, so no transponder will accept it. Wire a Database of contacts into to';
         if (idS && idS.hops) o.hops = idS.hops.slice();
         if (!idS || !idS.data) st.warn = 'No sender ID on the id pin: packages go out anonymous and can\'t be returned';
@@ -1855,6 +1869,10 @@ function run(board, pressed, ctx, lib) {
           if (ans.none) { st.state = 'fail'; st.note = 'No tower in your library answers lookups: it needs an implement with a Wave Receiver, a Database and an antenna, uplink or mast'; break; }
           o.data = { reply: { id: rid, name: ans.name || null, tower: ans.tower || null } }; out.out = pass(o); st.note = `Heard ${ans.tower || 'the tower'} reply about ${rid}`; break; }
         if (ctx.inType === 'lookup') { const lid = ctx.inLookupId || 'MAT-IRON'; o.data = { lookupReq: { id: lid, from: ctx.inFrom || 'a device' } }; out.out = pass(o); st.note = `Heard a lookup request for ${lid}`; break; }
+        if (ctx.inPacket) { const k = ctx.inPacket, snd = k.sender;
+          o.data = { incoming: { type: k.type, from: snd ? snd.name : 'an unknown device', fromId: snd ? snd.id : null, toId: k.recipientId || null, to: k.recipient || null, toMe: true, spell: k.spell || null, item: k.item || null, live: true }, sender: snd };
+          st.note = k.type === 'beacon' ? `Heard ${snd ? snd.name + '\'s' : 'a'} beacon${snd ? ` (${snd.id})` : ''}` : `Heard a ${k.type} from ${snd ? `${snd.name} (${snd.id})` : 'an unknown device'}${k.recipientId ? `, addressed to ${k.recipientId}` : ', with no recipient'}`;
+          out.out = pass(o); break; }
         o.data = { incoming: { type: ctx.inType || 'call', from: ctx.inFrom || 'Saahan', toMe: ctx.inTo !== 'other' } };
         out.out = pass(o); break;
       }
@@ -1862,15 +1880,18 @@ function run(board, pressed, ctx, lib) {
         const s = one('in'), idS = one('id'); if (!powered(s)) break;
         if (!s.data || !s.data.incoming) { st.state = 'fail'; st.note = 'Nothing incoming to check (wire a Wave Receiver into the in pin)'; break; }
         if (!idS || !idS.data || !idS.data.id) { st.state = 'fail'; st.note = 'No Identity Rune on the id pin, so there is nothing to compare against'; break; }
-        const o = clone(s); o.data.incoming = Object.assign({}, o.data.incoming, { mine: idS.data.id, who: idS.data.name });
-        if (s.data.incoming.toMe) { out.match = pass(o); st.note = `Addressed to ${idS.data.id}, this implement`; }
-        else { st.note = `Addressed to a different ID, not ${idS.data.id}`; st.ignored = true; out.other = pass(o); if (!out.other) {} }
+        const inc = s.data.incoming, o = clone(s); o.data.incoming = Object.assign({}, inc, { mine: idS.data.id, who: idS.data.name });
+        let ok, why;
+        if (p.check === 'from') { ok = !!inc.fromId && inc.fromId === idS.data.id; why = ok ? `Sent by ${idS.data.name} (${idS.data.id})` : inc.fromId ? `Sent by ${inc.from} (${inc.fromId}), not ${idS.data.id}` : 'The wave carries no sender ID'; }
+        else if (inc.live) { ok = !!inc.toId && inc.toId === idS.data.id; why = ok ? `Addressed to ${idS.data.id}, this implement` : inc.toId ? `Addressed to ${inc.toId}, not ${idS.data.id}` : inc.type === 'beacon' ? 'A beacon is not addressed to anyone' : 'The wave has no recipient'; }
+        else { ok = !!inc.toMe; why = ok ? `Addressed to ${idS.data.id}, this implement` : `Addressed to a different ID, not ${idS.data.id}`; }
+        st.note = why; if (ok) out.match = pass(o); else { st.ignored = true; o.data.incoming.toMe = false; out.other = pass(o); }
         break;
       }
       case 'sorter': {
         const s = one('in'); if (!powered(s)) break;
         if (!s.data || !s.data.incoming) { st.state = 'fail'; st.note = 'Only sorts incoming waves'; break; }
-        const o = clone(s); if (s.data.incoming.type === 'parcel') out.parcel = pass(o); else out.call = pass(o); break;
+        const o = clone(s), ty = s.data.incoming.type; if (ty === 'parcel') out.parcel = pass(o); else if (ty === 'call' || !s.data.incoming.live) out.call = pass(o); else { st.state = 'off'; st.note = `A ${ty} is neither a call nor a parcel (use a Packet Filter on type)`; } break;
       }
       case 'database': {
         const sIn = one('in'), lk = one('lookup'), ln = one('learn');
@@ -1883,7 +1904,9 @@ function run(board, pressed, ctx, lib) {
           else { const want = ctx.pick && ctx.pick[id], e = all.find(x => x.id === want) || all[0]; st.pickable = all.map(x => ({ id: x.id, name: x.name })); st.picked = e.id;
             const o = clone(sIn); o.data = Object.assign({}, o.data || {}, { entry: { id: e.id, name: e.name, kind: p.kind } }); o.hops = (sIn.hops || []).slice(); out.picked = pass(o); notes.push(`Picked ${e.name} (${e.id})`); } }
         const idOf = sg => { const d = sg && sg.data; if (!d) return null; if (d.lookupReq) return d.lookupReq.id; if (d.sense && d.sense.mat) return d.sense.mat; if (d.entry) return d.entry.id; if (d.lookup) return d.lookup.id; if (d.reply) return d.reply.id; return null; };
-        if (ln && ln.data && ln.data.reply) {
+        const lnId = ln && ln.data && !ln.data.reply ? idFromWave(ln) : null;
+        if (lnId) { st.learn = { id: lnId.id, name: lnId.name }; const known = all.some(x => x.id === lnId.id); const o = clone(ln); o.data = Object.assign({}, ln.data, { ident: { id: lnId.id, name: lnId.name, kind: p.kind } }); out.known = pass(o); notes.push(known ? `Already knew ${lnId.id} as ${lnId.name}` : `Learned ${lnId.name} (${lnId.id})`); }
+        else if (ln && ln.data && ln.data.reply) {
           const r = ln.data.reply;
           if (r.name) { st.learn = { id: r.id, name: r.name }; const o = clone(ln); const known = all.some(x => x.id === r.id);
             o.data = Object.assign({}, ln.data, { ident: { id: r.id, name: r.name, kind: p.kind }, sense: { mat: r.id, name: r.name, bySight: false, bySpell: false, kind: 'unknown' } }); out.known = pass(o); notes.push(known ? `Already knew ${r.id} as ${r.name}` : `Learned ${r.id} is ${r.name}`); }
@@ -1956,6 +1979,13 @@ function run(board, pressed, ctx, lib) {
         results: results.slice(resStart).map(r => ({ ok: r.ok, title: r.title, fail: r.fail, spellCost: r.spellCost, excess: r.excess, mana: r.mana })) });
     }
   }
+  for (const c of board.comps) if (c.type === 'idrune' && status[c.id] && status[c.id].state !== 'off' && status[c.id].state !== 'fail') {
+    const st = status[c.id], late = (inW[c.id] || []).filter(lateW), on = w => wireSig[w.id] && (wireSig[w.id].kind === 'logic' || wireSig[w.id].data || (wireSig[w.id].mana || 0) > 0);
+    const rs = late.find(w => w.to[1] === 'reset' && on(w)), set = late.find(w => w.to[1] === 'set' && on(w));
+    if (rs) { st.resetId = true; st.note = st.engraved ? `Reset: goes back to ${st.engraved.name} (${st.engraved.id})` : 'Reset: goes back to blank'; }
+    else if (set) { const nid = idFromWave(wireSig[set.id]);
+      if (nid) { st.setId = nid; st.note = `Set to ${nid.name} (${nid.id})${ctx.live ? '' : '; in a live run it keeps this ID until reset'}`; } else st.note = 'Nothing to set: the wave on the set pin carries no ID'; }
+    delete st.engraved; }
   const live = Object.keys(wireSig);
   { const done = new Set(); for (const c of board.comps) if (c.type === 'cooler') { const net = coolNet(c.id); if (done.has(net.ids)) continue; done.add(net.ids);
       const pool = coolPool(net), need = net.targets.reduce((a, t) => a + (dragonHeat[t.id] || 0), 0);
@@ -1976,6 +2006,14 @@ function firstCrystal(board) { if (isModuleBoard(board)) return null; const c = 
 // a board is a module when it has module ports or link/power inputs; crystals placed on one never work
 function isModuleBoard(board) { return !!(board && (board.comps || []).some(c => c.type === 'modin' || c.type === 'modout')); }
 function crystalInModule(board, id, ctx) { return !!((ctx && ctx.moduleIn) || String(id).includes('/') || isModuleBoard(board)); }
+// the ID a wave carries: a sender on an incoming wave, a beacon, an identity line, a picked contact or a tower answer
+function idFromWave(sg) { const d = sg && sg.data; if (!d) return null;
+  if (d.incoming && d.incoming.fromId) return { id: d.incoming.fromId, name: d.incoming.from || d.incoming.fromId };
+  if (d.sender && d.sender.id) return { id: d.sender.id, name: d.sender.name || d.sender.id, race: d.sender.race, age: d.sender.age };
+  if (d.id && d.name !== undefined && !d.addressed) return { id: d.id, name: d.name || d.id, race: d.race, age: d.age };
+  if (d.entry && d.entry.id) return { id: d.entry.id, name: d.entry.name || d.entry.id };
+  if (d.ident && d.ident.id) return { id: d.ident.id, name: d.ident.name || d.ident.id };
+  return null; }
 function idFor(sigText, name) {
   let h = 2166136261 >>> 0; const s = (sigText || '') + '|' + (name || '');
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -2066,15 +2104,24 @@ function resolve(s, comp, p, ctx, lib, board) {
       R.title = 'Parcel received'; R.text = `A package from ${inc.from} re-forms within 5 ft of the implement, addressed to ${mine}${inc.mine ? ` (${inc.mine})` : ''}.`;
       R.outcome = { ok: true, msg: `${it.name} from ${inc.from} arrives.` }; return R;
     }
-    if (comp.type === 'display') { R.title = 'Caller display'; R.text = `Shows "${inc.type === 'call' ? 'Call' : 'Parcel'} from ${inc.from}".`; return R; }
+    if (comp.type === 'display') { R.title = 'Caller display'; R.text = `Shows "${{ call: 'Call', parcel: 'Parcel', signal: 'Signal', beacon: 'Beacon', spell: 'Spell' }[inc.type] || 'Wave'} from ${inc.from}${inc.fromId ? ` (${inc.fromId})` : ''}".`; return R; }
+    if (inc.type === 'signal' || inc.type === 'beacon') { R.title = inc.type === 'beacon' ? 'Beacon heard' : 'Signal received'; R.text = `${inc.type === 'beacon' ? 'A beacon' : 'A signal'} from ${inc.from}${inc.fromId ? ` (${inc.fromId})` : ''} reaches the ${def.name}; it carries no spell, so nothing is released.`; return R; }
     return fail(`${def.name} can't handle an incoming wave`);
   }
   // data only
+  if (!s.spell && s.data && s.data.addressed && (comp.type === 'antenna' || comp.type === 'uplink')) {
+    const d = s.data, who = d.recipient ? `${d.recipient}${d.recipientId ? ` (${d.recipientId})` : ''}` : 'no one';
+    R.title = 'Signal sent'; R.text = `Sends a signal packet${d.sender ? ` from ${d.sender.name} (${d.sender.id})` : ''} to ${who} ${comp.type === 'antenna' ? 'on the local wave' : 'through the tower network'}. It carries no spell, only the fact that it was sent.`;
+    R.wave = { type: 'signal', sender: d.sender ? { id: d.sender.id, name: d.sender.name, race: d.sender.race, age: d.sender.age } : null, recipientId: d.recipientId || null, recipient: d.recipient || null, via: comp.type };
+    if (d.noRecipient) { R.outcome = route(comp, s, ctx, lib, {}); } else if (comp.type === 'uplink') R.outcome = route(comp, s, ctx, lib, { name: 'The signal' });
+    else if (ctx.recipient !== 'local') R.outcome = { ok: false, msg: `${who} isn't on the local wave, so the signal goes unheard.` };
+    return R;
+  }
   if (!s.spell) {
     if (s.data && s.data.id && !s.data.addressed) {
       const d = s.data;
       if (comp.type === 'display') { R.title = 'Identity card'; R.text = `Shows ${d.name} · ${d.race} · age ${d.age} · ID ${d.id}`; R.data = d; return R; }
-      if (comp.type === 'antenna') { R.title = 'Network beacon'; R.text = `Quietly announces ${d.name}'s ID (${d.id}) on the local network, so other transponders within about 1 mile can find, call and send to this holder.`; R.data = d; return R; }
+      if (comp.type === 'antenna') { R.title = 'Network beacon'; R.text = `Quietly announces ${d.name}'s ID (${d.id}) on the local network, so other transponders within about 1 mile can find, call and send to this holder.`; R.data = d; R.wave = { type: 'beacon', sender: { id: d.id, name: d.name, race: d.race, age: d.age }, via: 'antenna' }; return R; }
       if (comp.type === 'mast') { R.title = 'Tower registry'; R.text = `Registers ${d.name} (${d.id}) with the tower.`; return R; }
       return fail(`${def.name} can't do anything with identity data`);
     }
@@ -2217,6 +2264,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (network) {
     if (!(sp.wave || (sp.transfer && s.mods.rider))) return fail(sp.transfer ? `${sp.name} can't reach another transponder by teleporting (90 ft range); add a Signal Rider so it rides the wave` : `${sp.name} can't be carried on a mana wave`);
     r.network = true; r.range = comp.type === 'antenna' ? 'about 1 mile' : 'tower network';
+    { const d = s.data || {}; R.wave = { type: s.spell === 'message' ? 'call' : sp.transfer ? 'parcel' : 'spell', spell: s.spell, item: sp.transfer ? (ITEMS[ctx.item] || ITEMS.letter).name : null, sender: d.sender ? { id: d.sender.id, name: d.sender.name, race: d.sender.race, age: d.sender.age } : null, recipientId: d.recipientId || null, recipient: d.recipient || null, via: comp.type }; }
   } else if (s.mods.rider) R.warn.push('Signal Rider has no wave to ride (no antenna or uplink after it)');
 
   // dice
@@ -2389,7 +2437,7 @@ function Live(board, ctx, lib) {
   this.lib = lib || []; this.starved = {};
   this.board = flatten(board, this.lib); this.ctx = cleanCtx(ctx);
   this.used = { run: 0, cast: 0, wielder: 0, free: 0 };   // mana spent: running parts, spells from stored mana, and SP the wielder paid
-  this.learned = {}; this.pending = []; this.events = [];
+  this.learned = {}; this.pending = []; this.events = []; this.ids = {}; this.outbox = []; this.inbox = [];
   this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.attCell = {}; this.frozenCool = {};
   this.t = 0; this.dragonHeat = {}; this.cooled = {}; this.cooledBy = {}; this.phase = {}; this.fires = {}; this.lastFire = {}; this.runT = {}; this.held = {}; this.dropped = {}; this.upkeepPaid = {}; this.lastAdd = {}; this.store = {}; this.heat = {}; this.cracked = {}; this.flow = {}; this.inRate = {}; this.vent = {}; this.hotRate = {};
   for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = coreSP(p) * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
@@ -2521,11 +2569,59 @@ Live.prototype.step = function (dt) {
   this.t += dt;
   if (this.pending.length) { const due = this.pending.filter(x => x.due <= this.t + 1e-6); this.pending = this.pending.filter(x => x.due > this.t + 1e-6);
     for (const x of due) { const save = this.ctx; this.ctx = Object.assign({}, save, { inType: 'reply', inReply: { id: x.id } }); let f = null; try { f = this.fire('__in', this.lib); } finally { this.ctx = save; } if (f) this.events.push({ t: this.t, name: `Tower reply about ${x.id}`, results: f.results, run: f.run }); } }
+  this.drainInbox();
 };
+// waves from another implement (a linked live run) that have arrived by now
+Live.prototype.deliver = function (pkt, delay) { this.inbox.push({ due: this.t + (delay || 0), pkt: cleanPacket(pkt) }); };
+Live.prototype.drainInbox = function () {
+  if (!this.inbox.length) return []; const due = this.inbox.filter(x => x.due <= this.t + 1e-6); this.inbox = this.inbox.filter(x => x.due > this.t + 1e-6); const got = [];
+  for (const x of due) { const k = x.pkt; const save = this.ctx; this.ctx = Object.assign({}, save, { inType: k.type === 'call' || k.type === 'parcel' ? k.type : k.type === 'beacon' ? 'beacon' : 'signal', inPacket: k }); let f = null;
+    try { f = this.board.comps.some(c => c.type === 'receiver') ? this.fire('__in', this.lib) : null; } finally { this.ctx = save; }
+    const who = k.sender ? `${k.sender.name} (${k.sender.id})` : 'an unknown device';
+    const ev = { t: this.t, name: k.type === 'beacon' ? `Beacon from ${who}` : `${k.type[0].toUpperCase() + k.type.slice(1)} from ${who}`, pkt: k, results: f ? f.results : [{ ok: false, title: 'Not heard', fail: 'This implement has no Wave Receiver' }], run: f ? f.run : null, incoming: true };
+    this.events.push(ev); got.push(ev); }
+  return got;
+};
+// Two implements running live side by side: waves one broadcasts reach the other if it is in range.
+const LINK_DIST = ['local', 'city', 'remote'];
+function LiveLink(boards, opts) {
+  opts = opts || {}; this.lib = Array.isArray(opts.lib) ? opts.lib : []; this.dist = LINK_DIST.includes(opts.dist) ? opts.dist : 'local';
+  const ctxs = opts.ctxs || [];
+  this.sides = boards.slice(0, 2).map((b, i) => { const L = new Live(b, Object.assign({}, ctxs[i] || {}, { recipient: this.dist }), this.lib); L.name = (b && b.name) || (i ? 'Implement B' : 'Implement A'); return L; });
+  this.t = 0; this.log = []; this.nextRound = 0;
+}
+LiveLink.prototype.reach = function (pkt) {
+  // can a wave from one implement reach the other at this distance?
+  if (pkt.via === 'antenna' || pkt.type === 'beacon') return this.dist === 'local' ? { ok: true, delay: 0 } : { ok: false, why: 'The other implement is beyond the 1-mile local wave' };
+  if (pkt.via === 'uplink') { if (!pkt.recipientId) return { ok: false, why: 'Towers only route packages with a recipient' };
+    const tw = findTower(this.lib); if (!tw || !tw.ok) return { ok: false, why: tw ? `Tower "${tw.name}" is down` : 'No transfer tower in the library' };
+    const t = tw.tower; if (this.dist === 'city' && t.reach !== 'city') return { ok: false, why: `Tower "${tw.name}" only reaches its district` };
+    if (this.dist === 'remote' && !t.link) return { ok: false, why: `Tower "${tw.name}" isn't linked to other cities` };
+    return { ok: true, delay: 6 - (this.t % 6) }; }
+  return { ok: false, why: 'Not sent on the network' };
+};
+LiveLink.prototype.exchange = function () {
+  this.sides.forEach((L, i) => { const other = this.sides[1 - i];
+    for (const o of L.outbox.splice(0)) { const rc = o.ok ? this.reach(o.pkt) : { ok: false, why: o.why };
+      const e = { t: this.t, from: i, to: 1 - i, pkt: o.pkt, ok: rc.ok, why: rc.why || null, fn: o.fn };
+      this.log.push(e); if (rc.ok) other.deliver(o.pkt, rc.delay); } });
+  if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
+};
+LiveLink.prototype.beacons = function () {
+  // antennas with a powered ID line announce it once a round
+  this.sides.forEach((L, i) => { let an; try { an = analyse(L.board, Object.assign({}, L.ctx, { live: { store: L.store, held: L.held, heat: L.heat, counts: L.counts, seq: L.seq, tripped: {}, learned: L.learned, ids: L.ids } }), this.lib); } catch (e) { return; }
+    for (const c of L.board.comps) if (c.type === 'idrune') { const st = an.passive.status[c.id] || {}; if (st.resetId) delete L.ids[c.id]; else if (st.setId) L.ids[c.id] = st.setId; }
+    for (const r of an.passive.results) if (r.ok && r.wave && r.wave.type === 'beacon') L.outbox.push({ t: L.t, pkt: r.wave, ok: true, fn: 'Beacon' }); });
+};
+LiveLink.prototype.step = function (dt) {
+  if (this.t + 1e-9 >= this.nextRound) { this.beacons(); this.nextRound = (Math.floor(this.t / 6 + 1e-9) + 1) * 6; }
+  this.exchange(); for (const L of this.sides) L.step(dt); this.t += dt; this.exchange();
+};
+LiveLink.prototype.fire = function (side, swId) { const L = this.sides[side]; const f = L.fire(swId, this.lib); this.exchange(); return f; };
 // Fire one trigger using the live charge; empties the capacitors and cores it drew from.
 Live.prototype.fire = function (swId, lib) {
   const tripped = {}; for (const k in this.tripT) { const c = this.board.comps.find(x => x.id === k); if (c && this.t - this.tripT[k] < +cleanParams('breaker', c.params).reset) tripped[k] = true; }
-  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped, learned: this.learned } });
+  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped, learned: this.learned, ids: this.ids } });
   for (const id in this.cracked) if (this.cracked[id]) return { results: [{ ok: false, title: 'Cracked', fail: `${COMP[(this.board.comps.find(c => c.id === id) || {}).type || 'cap'].name} is cracked from heat. Reset the live run to repair it.` }], sources: {} };
   const an = analyse(this.board, ctx, lib);
   const f = an.fns.find(x => x.id === swId); if (!f) return null;
@@ -2533,6 +2629,7 @@ Live.prototype.fire = function (swId, lib) {
   for (const c of this.board.comps) { const st = f.run.status[c.id] || {}, ps = an.passive.status[c.id] || {};
     if (c.type === 'counter' || c.type === 'sequencer') { const map = c.type === 'counter' ? this.counts : this.seq; if (st.reset) map[c.id] = 0; else if (st.counted && !ps.counted) map[c.id] = (map[c.id] || 0) + 1; }
     if (c.type === 'breaker' && st.tripped) this.tripT[c.id] = this.t;
+    if (c.type === 'idrune') { if (st.resetId) delete this.ids[c.id]; else if (st.setId) this.ids[c.id] = st.setId; }
     if (c.type === 'database' && st.learn) { const L = this.learned[c.id] = this.learned[c.id] || []; if (!L.some(e => e.id === st.learn.id) && !(cleanParams('database', c.params).entries || []).some(e => e.id === st.learn.id)) L.push({ id: st.learn.id, name: st.learn.name, notes: 'learned this run' }); }
     if ((c.type === 'psensor' || c.type === 'csensor' || c.type === 'ssensor') && st.scanned && !ps.scanned) { this.heat[c.id] = (this.heat[c.id] || 0) + (st.scanHeat || 0); if (this.heat[c.id] >= CRACK_AT) this.cracked[c.id] = this.t; } }
   const before = Object.values(this.store).reduce((a, v) => a + (v || 0), 0);
@@ -2556,6 +2653,7 @@ Live.prototype.fire = function (swId, lib) {
     const over = this.store[r.slotId] - capM;
     if (over > 1e-6) { this.store[r.slotId] = capM; this.heat[r.slotId] = (this.heat[r.slotId] || 0) + over; if (this.heat[r.slotId] >= CRACK_AT) this.cracked[r.slotId] = this.t; }
   }
+  for (const r of f.results) if (r.ok && r.wave) this.outbox.push({ t: this.t, pkt: r.wave, ok: !r.outcome || r.outcome.ok, why: r.outcome && !r.outcome.ok ? r.outcome.msg : null, fn: f.name });
   for (const r of f.results) if (r.ok && r.lookup && this.board.comps.some(c => c.type === 'receiver')) this.pending.push({ due: (Math.floor(this.t / 6 + 1e-9) + 1) * 6, id: r.lookup.id });   // answered by the end of this round
   { const gained = [...new Set(f.results.filter(r => r.slotId && (this.store[r.slotId] || 0) > (pre[r.slotId] || 0) + 1e-6 && (this.board.comps.find(x => x.id === r.slotId) || {}).type === 'ccell').map(r => r.slotId))];
     if (gained.length > 1) { const h = MULTI_HEAT * (gained.length - 1); for (const id of gained) { this.heat[id] = (this.heat[id] || 0) + h; if (this.heat[id] >= CRACK_AT) this.cracked[id] = this.t; }
@@ -2696,7 +2794,7 @@ function sheetText(board, an) {
 }
 
 registerMaterials(MATERIAL_SEED);
-const API = { coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { LiveLink, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);
