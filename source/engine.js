@@ -280,7 +280,7 @@ const RECIPIENTS = {
   remote: 'Another city with a tower',
   unknown: 'Unknown signature',
 };
-const INTYPES = { call: 'A call', parcel: 'A parcel', reply: 'A tower reply (lookup answer)' };
+const INTYPES = { call: 'A call', parcel: 'A parcel', reply: 'A tower reply (lookup answer)', lookup: 'A lookup request (for towers)' };
 const INTO = { me: 'This holder\'s ID', other: 'Someone else\'s ID' };
 const TARGETS = { zero: 'Unconscious at 0 HP', awake: 'Conscious, wounded', dead: 'Dead' };
 const SIZE_NAMES = ['letter', 'small parcel (≤5 lb)', 'crate (≤50 lb)'];
@@ -433,7 +433,7 @@ const COMP = {
   encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id', 'to'], outs: ['out'], gp: 12, params: {}, draw: 1 },
   router: { cat: 'Network', name: 'Fallback Router', tag: 'ROUTE', ins: ['in'], outs: ['local', 'fallback'], gp: 10, params: {} },
   database: { cat: 'Network', name: 'Database', tag: 'DB', ins: ['in', 'lookup', 'learn'], outs: ['picked', 'known', 'unknown'], gp: 20,
-    params: { kind: P('Holds', 'select', 'contacts', [['contacts', 'Contacts (transponder IDs)'], ['materials', 'Materials'], ['other', 'Other records']]), entries: P('Entries', 'list', []) } },
+    params: { kind: P('Holds', 'select', 'contacts', [['contacts', 'Contacts (transponder IDs)'], ['materials', 'Materials'], ['other', 'Other records']]), source: P('Entries from', 'select', 'own', [['own', 'Its own entries'], ['materials', 'The whole Materials menu (master database)']], { showIf: ['kind', ['materials']] }), entries: P('Entries', 'list', [], { showIf: ['source', ['own']] }) } },
   pktprobe: { cat: 'Network', name: 'Packet Probe', tag: 'PROBE', ins: ['in'], outs: ['out'], gp: 5, params: {} },
   pktfilter: { cat: 'Network', name: 'Packet Filter', tag: 'FILTER', ins: ['in'], outs: ['pass', 'other'], gp: 12,
     params: { field: P('Checks', 'select', 'from', [['from', 'Who it is from'], ['to', 'Who it is to'], ['type', 'Type (call, parcel or package)'], ['material', 'Material found (name or ID)'], ['state', 'State (solid, liquid, gas)'], ['kind', 'Object or creature'], ['size', 'Size'], ['sight', 'Found by sight (yes/no)'], ['spell', 'Found by spell (yes/no)']]), value: P('Passes when it is', 'text', 'Saahan') } },
@@ -1138,12 +1138,13 @@ function cleanCtx(ctx) {
   const oneOf = (k, list) => { if (!list.includes(c[k])) c[k] = d[k]; };
   c.bonded = c.bonded !== false && c.bonded !== 'false' && c.bonded !== 0;
   oneOf('recipient', ['local', 'city', 'remote', 'unknown']); if (!ITEMS[c.item]) c.item = d.item;
-  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel', 'reply']); oneOf('inTo', ['me', 'other']);
+  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel', 'reply', 'lookup']); oneOf('inTo', ['me', 'other']);
   if (c.held != null && c.held !== 'off') c.held = 'held'; if (c.relay != null && c.relay !== 'off') c.relay = 'on';
   c.damaged = !!c.damaged && c.damaged !== 'false';
   { const f = {}; if (c.fingers && typeof c.fingers === 'object') for (const k in c.fingers) if (c.fingers[k] === true || c.fingers[k] === 1 || c.fingers[k] === 'true') f[String(k).slice(0, 40)] = true; c.fingers = f; }
   { const u = {}; if (c.chargeUse && typeof c.chargeUse === 'object') for (const k in c.chargeUse) { const n = Math.floor(+c.chargeUse[k]); if (n >= 1 && n <= 20) u[String(k).slice(0, 40)] = n; } c.chargeUse = u; }
   for (const k of ['recipientName', 'inFrom']) c[k] = typeof c[k] === 'string' ? c[k].slice(0, 80) : d[k];
+  for (const k of ['inReplyId', 'inLookupId']) if (c[k] != null) c[k] = String(c[k]).slice(0, 40);
   return c;
 }
 
@@ -1160,6 +1161,17 @@ function clone(s) {
 function scale(s, f) { const c = clone(s); if (c.kind !== 'data') { c.mana *= f; c.regen *= f; c.stored *= f; } return c; }
 
 // Combine several signals arriving at one component. Returns {sig, warn}
+// ask a tower implement from the library what an ID is: it runs the tower's own circuit with a lookup request
+function towerAnswer(id, lib, ctx) {
+  if (ctx && ctx._tower) return { none: true };
+  const towers = (lib || []).filter(b => b && Array.isArray(b.comps) && b.comps.some(c => c.type === 'receiver') && b.comps.some(c => c.type === 'database') && b.comps.some(c => c.type === 'mast' || c.type === 'antenna' || c.type === 'uplink'));
+  const t = towers.find(b => /tower/i.test(b.name || '')) || towers[0]; if (!t) return { none: true };
+  try { const a = analyse(t, Object.assign({}, cleanCtx({}), { inType: 'lookup', inLookupId: id, inFrom: 'a device', _tower: true }), lib);
+    const f = a.fns.find(x => x.incoming); const r = f && f.results.find(x => x.reply);
+    if (!r) return { tower: t.name, name: null, silent: true };
+    return { tower: t.name, name: r.reply.name };
+  } catch (e) { return { none: true }; }
+}
 // can a locked target be reached at this range?
 function lockCheck(x, range) {
   if (!x || !x.dist) return {}; const rg = String(range || '');
@@ -1820,7 +1832,10 @@ function run(board, pressed, ctx, lib) {
         const s0 = one('in'); if (!powered(s0)) break;
         if (!ctx.inbound) { st.state = 'off'; st.note = 'Listening: nothing incoming'; break; }
         const o = sig(1, null, 'pulse'); o.src = clone(s0).src; o.trace = clone(s0).trace;
-        if (ctx.inType === 'reply') { const rid = ctx.inReply && ctx.inReply.id ? ctx.inReply.id : (ctx.inReplyId || 'MAT-IRON'); o.data = { reply: { id: rid, name: MATERIALS[rid] ? MATERIALS[rid].name : null } }; out.out = pass(o); st.note = `Heard a tower reply about ${rid}`; break; }
+        if (ctx.inType === 'reply') { const rid = ctx.inReply && ctx.inReply.id ? ctx.inReply.id : (ctx.inReplyId || 'MAT-IRON'), ans = ctx.inReply && ctx.inReply.name !== undefined ? { name: ctx.inReply.name, tower: ctx.inReply.tower } : towerAnswer(rid, lib, ctx);
+          if (ans.none) { st.state = 'fail'; st.note = 'No tower in your library answers lookups: it needs an implement with a Wave Receiver, a Database and an antenna, uplink or mast'; break; }
+          o.data = { reply: { id: rid, name: ans.name || null, tower: ans.tower || null } }; out.out = pass(o); st.note = `Heard ${ans.tower || 'the tower'} reply about ${rid}`; break; }
+        if (ctx.inType === 'lookup') { const lid = ctx.inLookupId || 'MAT-IRON'; o.data = { lookupReq: { id: lid, from: ctx.inFrom || 'a device' } }; out.out = pass(o); st.note = `Heard a lookup request for ${lid}`; break; }
         o.data = { incoming: { type: ctx.inType || 'call', from: ctx.inFrom || 'Saahan', toMe: ctx.inTo !== 'other' } };
         out.out = pass(o); break;
       }
@@ -1841,13 +1856,14 @@ function run(board, pressed, ctx, lib) {
       case 'database': {
         const sIn = one('in'), lk = one('lookup'), ln = one('learn');
         const learned = (ctx.live && ctx.live.learned && ctx.live.learned[id]) || [];
-        const all = (p.entries || []).concat(learned.filter(e => !(p.entries || []).some(x => x.id === e.id)));
+        const own = p.kind === 'materials' && p.source === 'materials' ? Object.values(MATERIALS).map(m => ({ id: m.id, name: m.name })) : (p.entries || []);
+        const all = own.concat(learned.filter(e => !own.some(x => x.id === e.id)));
         const notes = [];
         if (powered(sIn) && sIn.kind !== 'data') {
           if (!all.length) { st.state = 'fail'; st.note = 'The database is empty: add entries in its settings'; }
           else { const want = ctx.pick && ctx.pick[id], e = all.find(x => x.id === want) || all[0]; st.pickable = all.map(x => ({ id: x.id, name: x.name })); st.picked = e.id;
             const o = clone(sIn); o.data = Object.assign({}, o.data || {}, { entry: { id: e.id, name: e.name, kind: p.kind } }); o.hops = (sIn.hops || []).slice(); out.picked = pass(o); notes.push(`Picked ${e.name} (${e.id})`); } }
-        const idOf = sg => { const d = sg && sg.data; if (!d) return null; if (d.sense && d.sense.mat) return d.sense.mat; if (d.entry) return d.entry.id; if (d.lookup) return d.lookup.id; if (d.reply) return d.reply.id; return null; };
+        const idOf = sg => { const d = sg && sg.data; if (!d) return null; if (d.lookupReq) return d.lookupReq.id; if (d.sense && d.sense.mat) return d.sense.mat; if (d.entry) return d.entry.id; if (d.lookup) return d.lookup.id; if (d.reply) return d.reply.id; return null; };
         if (ln && ln.data && ln.data.reply) {
           const r = ln.data.reply;
           if (r.name) { st.learn = { id: r.id, name: r.name }; const o = clone(ln); const known = all.some(x => x.id === r.id);
@@ -1855,7 +1871,7 @@ function run(board, pressed, ctx, lib) {
           else { notes.push(`The tower doesn't know ${r.id} either`); const o = clone(ln); o.data = Object.assign({}, ln.data, { lookup: { id: r.id, kind: p.kind, failed: true } }); out.unknown = pass(o); } }
         else if (lk && powered(lk)) {
           const key = idOf(lk);
-          if (!key) { st.state = 'fail'; st.note = 'Nothing to look up: the lookup pin needs a packet with an ID (from a sensor, a pick or a reply)'; break; }
+          if (!key) { st.state = 'off'; st.note = 'Nothing to look up: this wave carries no ID (the lookup pin needs a sensor find, a pick, a reply or a lookup request)'; break; }
           const e = all.find(x => x.id === key), o = clone(lk);
           if (e) { o.data = Object.assign({}, lk.data, { ident: { id: e.id, name: e.name, kind: p.kind } }); if (o.data.sense) o.data.sense = Object.assign({}, o.data.sense, { name: e.name }); out.known = pass(o); notes.push(`Looked up ${key}: ${e.name}`); }
           else { o.data = Object.assign({}, lk.data, { lookup: { id: key, kind: p.kind } }); out.unknown = pass(o); notes.push(`Looked up ${key}: not in this database`); } }
@@ -2008,14 +2024,19 @@ function resolve(s, comp, p, ctx, lib, board) {
     if (s.kind !== 'data' && mana <= 0) return fail('No power reaches the frame');
     return fail('The frame needs a Phial of Strength, Dexterity or Constitution before it');
   }
+  if (s.data && s.data.lookupReq && (comp.type === 'antenna' || comp.type === 'uplink' || comp.type === 'mast')) {
+    const q = s.data.lookupReq, nm = s.data.ident ? s.data.ident.name : null;
+    R.title = nm ? `Lookup answered: ${q.id} is ${nm}` : `Lookup answered: ${q.id} is unknown`;
+    R.text = `Sends the answer back to ${q.from}: ${nm ? `${q.id} is ${nm}` : `${q.id} is not in this tower's database`}.`; R.reply = { id: q.id, name: nm }; return R;
+  }
   if (s.data && (s.data.ident || s.data.lookup || s.data.reply || s.data.entry) && (comp.type === 'display' || comp.type === 'uplink' || comp.type === 'antenna')) {
     const d = s.data, lab = k => k === 'materials' ? 'Material' : k === 'contacts' ? 'Contact' : 'Record';
     if (comp.type === 'display') {
-      const msg = d.ident ? `${lab(d.ident.kind)}: ${d.ident.name} (${d.ident.id})` : d.lookup ? (d.lookup.failed ? `${d.lookup.id}: unknown, not even the tower knows it` : `Unknown ${d.lookup.id}: asking the tower…`) : d.reply ? (d.reply.name ? `Tower: ${d.reply.id} is ${d.reply.name}` : `Tower: ${d.reply.id} is unknown`) : `Selected: ${d.entry.name} (${d.entry.id})`;
+      const msg = d.ident ? `${lab(d.ident.kind)}: ${d.ident.name} (${d.ident.id})` : d.lookup ? (d.lookup.failed ? `${d.lookup.id}: unknown, not even the tower knows it` : `Unknown ${d.lookup.id}: asking the tower…`) : d.reply ? (d.reply.name ? `${d.reply.tower || 'Tower'}: ${d.reply.id} is ${d.reply.name}` : `${d.reply.tower || 'Tower'}: ${d.reply.id} is unknown`) : `Selected: ${d.entry.name} (${d.entry.id})`;
       R.title = msg; R.text = `The Display Crystal shows "${msg}".`;
       return R;
     }
-    if (d.lookup && !d.lookup.failed) { R.title = 'Tower lookup sent'; R.text = `Asks the tower network what ${d.lookup.id} is. The answer comes back as an incoming wave${ctx.live ? ' next round' : ' (set Incoming to a tower reply to test it)'}.`; R.lookup = { id: d.lookup.id }; R.stats = { range: comp.type === 'antenna' ? 'about 1 mile' : 'tower network', target: 'the nearest tower' }; return R; }
+    if (d.lookup && !d.lookup.failed) { R.title = 'Tower lookup sent'; R.text = `Asks the tower network what ${d.lookup.id} is. A tower looks it up in its own database and the answer comes back as an incoming wave${ctx.live ? ' by the end of the round' : ' (set Incoming to a tower reply to test it)'}.`; R.lookup = { id: d.lookup.id }; R.stats = { range: comp.type === 'antenna' ? 'about 1 mile' : 'tower network', target: 'the nearest tower' }; return R; }
   }
   if (s.data && s.data.incoming) {
     const inc = s.data.incoming, it = ITEMS[ctx.item] || ITEMS.letter;
