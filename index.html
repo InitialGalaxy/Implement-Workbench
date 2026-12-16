@@ -1178,7 +1178,7 @@ const INFO = {
   },
   database: {
     short: "Holds records by ID: contacts, materials or anything else.",
-    desc: "A table of records, each an ID with a name: contacts, materials or anything else. Devices only ever pass IDs around; a Database is how an implement knows what an ID means. A material database can use its own entries or the whole Materials menu as a master database (costs more). Entries learned during a live run last until the run is reset.",
+    desc: "A table of records, each an ID with a name: contacts, materials or anything else. Devices only ever pass IDs around; a Database is how an implement knows what an ID means. A material database can use its own entries or the whole Materials menu as a master database. Entries learned during a live run last until the run is reset.",
     pins: {"in": "Power; functions running through it get a pick list on the Test bench.", "lookup": "A packet with an ID to look up (a sensor find, a pick or a lookup request).", "learn": "A tower reply to learn from.", "picked": "The picked entry, as a packet.", "known": "Packets whose ID it knows, with the name added.", "unknown": "Packets whose ID it does not know, ready to ask a tower."},
   },
   pktprobe: {
@@ -1365,7 +1365,6 @@ function gpFor(c) {
     case 'matrix': { const sp = SPELLS[p.spell]; const l = sp ? +sp.lvl || 0 : 0; return 30 * (1 + l); }
     case 'object': return { 0: 4, 1: 6, 2: 10 }[+p.size] || 6;
     case 'coil': return { 60: 4, 600: 8, 3600: 16, 28800: 32, 86400: 48 }[+p.extend] || 8;
-    case 'database': return 20 + (p.kind === 'materials' && p.source === 'materials' ? 40 : 0) + (p.source === 'own' || p.kind !== 'materials' ? (Array.isArray(p.entries) ? p.entries.length : 0) : 0);
     case 'barrel': return { 30: 40, 60: 60, 120: 100 }[+p.range] || 60;
     case 'blast': return { 15: 60, 30: 100, 60: 180 }[+p.size] || 60;
     case 'ring': return { 10: 80, 20: 130, 30: 200 }[+p.radius] || 80;
