@@ -44,6 +44,9 @@ function dur(sec) { if (!isFinite(sec)) return 'never'; if (sec <= 0) return 'in
 // ---------------------------------------------------------------- spells
 // costs: per-tier mana (tier 0 = base). For cantrips tiers are the caster-level steps (1/5/11/17).
 const CANTRIP_COSTS = [0.5, 1.5, 2.5, 3.5];
+// a damage cantrip only grows as far as the pattern engraved in its matrix allows; finer patterns cost far more
+const CANTRIP_PATTERNS = ['Basic (as a 1st-level caster)', 'Refined (up to a 5th-level caster)', 'Master (up to an 11th-level caster)', 'Grand (up to a 17th-level caster)'];
+const CANTRIP_GP = [30, 150, 600, 2400];
 const CANTRIP_TIER = ['as a 1st-level caster', 'as a 5th-level caster', 'as an 11th-level caster', 'as a 17th-level caster'];
 const SPELLS = {
   firebolt: { name: 'Fire Bolt', lvl: 0, range: '120 ft', target: 'one creature or object', roll: 'atk', dice: [1, 10], dtype: 'fire', cscale: true,
@@ -202,7 +205,7 @@ function spellFrom(o) {
   if (o.effect === 'atk' || o.effect === 'save' || o.effect === 'auto') { sp.roll = o.effect; sp.dice = [o.dn, o.ds]; sp.dtype = o.dtype; if (o.effect === 'save') { sp.save = o.save; sp.half = o.half; }
     if (o.lvl === 0) sp.cscale = true; else if (o.up) sp.up = o.up; }
   if (o.effect === 'heal') { sp.heal = [o.dn, o.ds]; if (o.lvl > 0 && o.up) sp.hup = o.up; }
-  if (o.lvl === 0 && !sp.cscale) sp.costs = [0.5];   // every cantrip costs 0.5 SP and can't be upcast
+  if (o.lvl === 0 && !sp.cscale) sp.costs = [0.5];   // damage cantrips scale with SP like the built-in ones (CANTRIP_COSTS)
   const durTxt = o.dur ? ` ${o.conc ? 'Concentration, up to' : 'Lasts'} ${(DUR_OPTS.find(d => d[0] === o.dur) || [0, ''])[1].toLowerCase()}.` : '';
   sp.say = r => { let m = '';
     if (o.effect === 'atk') m = ` Spell attack (${r.atk}); on a hit it deals ${r.dmg} ${r.dtype} damage.`;
@@ -260,7 +263,7 @@ const customSpells = () => Object.values(SPELLS).filter(s => s.custom).map(s => 
 
 function tierCosts(sp) {
   if (sp.costs) return sp.costs.slice();
-  if (sp.lvl === 0 && sp.cscale) return [0.5];   // cantrips can't be upcast: always 0.5 SP, never stronger
+  if (sp.lvl === 0 && sp.cscale) return CANTRIP_COSTS.slice();
   if (sp.lvl === 0) return [1];
   return COST.slice(sp.lvl);
 }
@@ -384,7 +387,8 @@ const COMP = {
   lock: { cat: 'Logic', name: 'Signature Lock', tag: 'SIGLOCK', ins: ['in'], outs: ['out'], gp: 15, params: {} },
   // ---- spell
   matrix: { cat: 'Spell', name: 'Spell Matrix', tag: 'MATRIX', ins: ['in'], outs: ['out'], gp: 30,
-    params: { spell: P('Engraved spell', 'select', 'firebolt', SPELL_ORDER.map(k => [k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`])) } },
+    params: { spell: P('Engraved spell', 'select', 'firebolt', SPELL_ORDER.map(k => [k, `${SPELLS[k].name} (${SPELLS[k].lvl ? ORD[SPELLS[k].lvl] : 'cantrip'})`])),
+      ctier: P('Cantrip pattern', 'select', '0', CANTRIP_PATTERNS.map((n, i) => [String(i), n])) } },
   attuner: { cat: 'Spell', name: 'Core Socket', tag: 'SOCKET', ins: ['in'], outs: ['out'], gp: 12,
     params: { el: P('Socketed core', 'select', 'lightning', coreEl.slice(1)) } },
   resus: { cat: 'Spell', name: 'Resuscitation Rune', tag: 'RESUS', ins: ['in'], outs: ['out'], gp: 20, params: {} },
@@ -683,7 +687,7 @@ const INFO = {
   },
   matrix: {
     short: "Shapes mana into the engraved spell.",
-    desc: "The engraved spell pattern: mana passing through takes the spell's shape, and the more mana that reaches it, the higher the level it is cast at. It holds nothing, so it needs the spell's full cost in one pulse; a steady line with nothing to pulse it overloads it and builds heat. Attuned mana cannot shape a spell. Higher-level spells cost more to engrave.",
+    desc: "The engraved spell pattern: mana passing through takes the spell's shape, and the more mana that reaches it, the higher the level it is cast at. It holds nothing, so it needs the spell's full cost in one pulse; a steady line with nothing to pulse it overloads it and builds heat. Attuned mana cannot shape a spell. Higher-level spells cost more to engrave. A damage cantrip grows with the mana it gets only as far as its engraved pattern allows: Basic (as a 1st-level caster, 30 gp), Refined (up to 5th, 150 gp), Master (up to 11th, 600 gp) or Grand (up to 17th, 2,400 gp). Mana past that is spare and turns to heat.",
     pins: {"in": "A pulse carrying the spell's full cost.", "out": "The spell, ready for a modifier or emitter."},
   },
   attuner: {
@@ -1023,7 +1027,7 @@ function gpFor(c) {
     // better options cost more
     case 'switch': case 'smarttrig': case 'sigswitch': return (d.gp || 0) + (TRIG_GP[p.trigger] || 0);
     case 'sequencer': return 5 + 5 * Math.max(2, Math.min(4, Math.round(+p.steps || 3)));
-    case 'matrix': { const sp = SPELLS[p.spell]; const l = sp ? +sp.lvl || 0 : 0; return 30 * (1 + l); }
+    case 'matrix': { const sp = SPELLS[p.spell]; const l = sp ? +sp.lvl || 0 : 0; if (sp && l === 0 && sp.cscale) return CANTRIP_GP[Math.max(0, Math.min(3, +p.ctier || 0))]; return 30 * (1 + l); }
     case 'object': return { 0: 4, 1: 6, 2: 10 }[+p.size] || 6;
     case 'coil': return { 60: 4, 600: 8, 3600: 16, 28800: 32, 86400: 48 }[+p.extend] || 8;
     case 'barrel': return { 30: 40, 60: 60, 120: 100 }[+p.range] || 60;
@@ -1744,7 +1748,7 @@ function run(board, pressed, ctx, lib) {
         }
         if (s.spell) { st.state = 'fail'; st.note = `Already carrying ${SPELLS[s.spell].name}; two matrices in a row clash`; break; }
         if (s.attune && !ATT_SPELLS[s.attune].includes(SPELLS[p.spell].dtype)) { st.state = 'fail'; st.note = `${s.attune[0].toUpperCase() + s.attune.slice(1)} mana can't shape a spell: it can only feed a ${ATT_OUT[s.attune]}`; warns.push({ id, msg: `${SPELLS[p.spell].name} matrix: ${st.note}`, issue: true }); break; }
-        const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; } o.spell = p.spell; out.out = pass(o); break;
+        const o = clone(s); if (o.kind === 'charge') { o.kind = 'pulse'; o.mana = instantSP(s); o.instant = true; } o.spell = p.spell; if (SPELLS[p.spell] && SPELLS[p.spell].lvl === 0 && SPELLS[p.spell].cscale) o.ctier = Math.max(0, Math.min(3, +p.ctier || 0)); out.out = pass(o); break;
       }
       case 'organ': case 'venting': case 'ignition': {
         const s = one('in'); if (!powered(s)) break; const att = ATTUNE[c.type], mult = QMULT[p.quality] || 8;
@@ -2216,8 +2220,9 @@ function resolve(s, comp, p, ctx, lib, board) {
   const tierCost = t => Math.max(0.5, costs[t] + adj);
   let maxT = costs.length - 1;
   if (s.cap != null) maxT = Math.min(maxT, sp.lvl === 0 ? Math.max(0, s.cap === 0 ? 0 : Math.min(3, s.cap)) : Math.max(0, s.cap - sp.lvl));
+  if (sp.lvl === 0 && sp.cscale) maxT = Math.min(maxT, s.ctier != null ? s.ctier : 0);   // the engraved pattern caps a cantrip
   if (s.mods.held) maxT = 0;
-  const scales = !!(sp.up || sp.hup || sp.sup || sp.scales || (sp.costs && sp.costs.length > 1));
+  const scales = !!(sp.cscale || sp.up || sp.hup || sp.sup || sp.scales || (sp.costs && sp.costs.length > 1));
   if (!scales) maxT = 0;
   let tier = -1; for (let t = 0; t <= maxT; t++) if (tierCost(t) <= mana + 1e-9) tier = t;
   if (tier < 0) return fail(s.instant ? `${sp.name} needs ${tierCost(0)} SP all at once, but only ${mana > 0 && mana < 0.1 ? mana.toFixed(3) : fmt(mana)} SP reaches the matrix in that moment. A Spell Matrix holds nothing, so put a capacitor (or a cell with a bigger output) in front of it` : `${sp.name} needs ${tierCost(0)} SP here, only ${fmt(mana)} reaches the emitter`);
@@ -2228,6 +2233,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   R.excess = excess;
   if (excess > 0.05) {
     const nextUp = tier < maxT && tier + 1 <= costs.length - 1 ? tierCost(tier + 1) : null;
+    if (sp.lvl === 0 && sp.cscale && tier === maxT && maxT < 3) R.lines.push(`This matrix has a ${CANTRIP_PATTERNS[maxT].split(' (')[0]} pattern, so ${sp.name} goes no higher than ${CANTRIP_TIER[maxT].replace('as ', '')}; a finer pattern lets it grow further.`);
     if (!scales && !s.mods.held) R.lines.push(`${sp.name} gains nothing from a higher-level slot, so it is always cast at ${sp.lvl === 0 ? 'cantrip level' : ORD[sp.lvl] + ' level'}.`);
     if (s.bleed) R.lines.push(`${fmt(excess)} spare SP vented by the bleed ground.`);
     else R.warn.push(`${fmt(excess)} spare SP turns to heat${excess >= 4 ? ' (the casing cracks on a roll of 1 on a d6)' : ''}${nextUp ? `; ${fmt(nextUp - mana)} more would cast it a level higher` : ''}. A Bleed Ground vents it safely.`);
@@ -2277,11 +2283,11 @@ function resolve(s, comp, p, ctx, lib, board) {
   } else if (s.mods.rider) R.warn.push('Signal Rider has no wave to ride (no antenna or uplink after it)');
 
   // dice
-  if (sp.dice) { const n = sp.cscale ? sp.dice[0] : sp.dice[0] + (sp.up || 0) * tier; r.dmg = `${n}d${sp.dice[1]}`; }
+  if (sp.dice) { const n = sp.cscale ? sp.dice[0] * (tier + 1) : sp.dice[0] + (sp.up || 0) * tier; r.dmg = `${n}d${sp.dice[1]}`; }
   if (sp.heal) r.heal = `${sp.heal[0] + (sp.hup || 0) * tier}d${sp.heal[1]}`;
   if (sp.sleepHP) r.sleep = `${sp.sleepHP[0] + sp.sup * tier}d${sp.sleepHP[1]} HP`;
 
-  const lvlTxt = sp.rune ? (tier ? `charge ${tier + 1}` : 'base charge') : sp.lvl === 0 ? 'cantrip' : `${ORD[R.level]} level${tier ? ` (upcast +${tier})` : ''}`;
+  const lvlTxt = sp.rune ? (tier ? `charge ${tier + 1}` : 'base charge') : sp.lvl === 0 ? (sp.cscale ? `cantrip, ${CANTRIP_TIER[tier]}` : 'cantrip') : `${ORD[R.level]} level${tier ? ` (upcast +${tier})` : ''}`;
   R.title = `${sp.name} — ${lvlTxt}`;
   if (s.mods.held) { const h = s.mods.held; R.lines.push(`Held by the Concentration Core, so the wielder doesn't have to concentrate: this instance costs ${fmt(h.each != null ? h.each : h.upkeep)} mana/s${h.instances > 1 ? ` (${h.instances} instances, ${fmt(h.upkeep)} mana/s for the core)` : ''}.`); R.title += ' (held)'; }
   else if (sp.conc) R.warn.push('Concentration spell: without a Concentration Core the wielder has to concentrate on it');
@@ -2803,7 +2809,7 @@ function sheetText(board, an) {
 }
 
 registerMaterials(MATERIAL_SEED);
-const API = { LiveLink, deviceId, newSerial, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
+const API = { CANTRIP_PATTERNS, CANTRIP_GP, LiveLink, deviceId, newSerial, cleanPacket, idFromWave, coreSP, coreGp, registerMaterials, cleanMaterial, MATERIALS, MATERIAL_SEED, MAT_STATES, MAT_CATS, SIZES, senseDesc, registerSpells, spellCatalog, recordOf, spellWording, BUILTIN, cleanSpell, customSpells, SPELLS, DUR_OPTS, DTYPES, SAVES, flatten, withPorts, portsOfBoard, isPorted, signalWires, pinsOf, isCoolPin, STATS, STAT_NAME, MULTI_HEAT, singlePin, PHIAL_GP, PHIAL_DRAW, QMULT, QNAME, ATTUNE, HEAT_SHARE, heatShare, partGp, gpFor, MANA_PER_SP, CRYSTALS, Live, dur, CRACK_AT, DISSIPATE, COST, ORD, SPELLS, SPELL_ORDER, COMP, CATS, CAT_COLOR, ITEMS, RECIPIENTS, TARGETS, INTYPES, INTO, TRIG_TXT,
   defParams, defaultCtx, cleanBoard, cleanParams, cleanCtx, run, analyse, sheetText, idFor, fmt, tierCosts };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.IW = API;
 })(typeof window !== 'undefined' ? window : globalThis);
