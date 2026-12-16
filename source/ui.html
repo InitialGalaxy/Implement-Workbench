@@ -131,8 +131,13 @@ main.linked{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 380px}
 #stage2{display:flex;flex-direction:column;min-height:0;border-left:2px solid #3b7f98;background:#0a0c0f radial-gradient(circle,#1a1f26 1px,transparent 1.4px) 0 0/22px 22px}
 #stage2bar{display:flex;gap:6px;align-items:center;padding:6px 8px;white-space:nowrap;background:rgba(10,12,15,.9);border-bottom:1px solid var(--line);font-size:12.5px}
 #stage2bar .l2tag{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#7fd3ea;border:1px solid #2a8ea6;border-radius:4px;padding:1px 5px}
-#stage2wrap{flex:1;overflow:auto;display:flex;min-height:0}#svg2{margin:auto;flex:none}
-#svg2 .press,#svg2 .bubble{pointer-events:none}
+#stage2list{flex:1;display:flex;flex-direction:column;min-height:0}
+.lpane{flex:1;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line)}.lpane:first-child{border-top:0}
+.lphead{display:flex;gap:6px;align-items:center;padding:4px 8px;background:rgba(10,12,15,.8);font-size:12px;white-space:nowrap}.lphead b{overflow:hidden;text-overflow:ellipsis}
+.lpwrap{flex:1;overflow:auto;display:flex;min-height:0}.lpwrap svg{margin:auto;flex:none}.lpwrap .press,.lpwrap .bubble{pointer-events:none}
+.lpane .lphead button,.lpane .lphead select,#stage2bar button,#stage2bar select{padding:3px 7px;font-size:12px}
+.lids{margin:4px 0}.lids .row{display:grid;grid-template-columns:auto 1fr 1.3fr;gap:5px;align-items:center;margin:2px 0}.lids input{width:100%;font-size:12px}
+.linkbox .lside{border-top:1px dashed var(--line);padding-top:6px;margin-top:6px}
 .linkbox{border:1px solid #2a8ea6;border-radius:8px;padding:8px 10px;margin-bottom:10px;background:#0f1d22}
 .linkbox h3{margin:0 0 6px}.linkbox .lfn{display:flex;align-items:center;gap:8px;padding:3px 0}.linkbox .lfn span{flex:1}
 .wlog{font-size:12px;max-height:240px;overflow:auto;margin-top:6px}.wlog div{padding:3px 0;border-top:1px dashed var(--line)}.wlog .bad{color:#ffb3ad}.wlog .ok{color:#9fe6c2}.wlog .sub{color:var(--dim);padding-left:12px;border:0}
@@ -366,9 +371,9 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
     </div>
     <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
   </section>
-  <section id="stage2" hidden aria-label="Linked implement">
-    <div id="stage2bar"><span class="l2tag">Linked</span><b id="l2name"></b><span class="sp"></span><select id="ldist" title="How far apart the two implements are"><option value="local">Within 1 mile</option><option value="city">Same city</option><option value="remote">Another city</option></select><button id="lswap" title="Edit this implement instead (swaps the two sides)">⇆ Swap</button><button id="lend">End link</button></div>
-    <div id="stage2wrap"><svg id="svg2" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <section id="stage2" hidden aria-label="Linked implements">
+    <div id="stage2bar"><span class="l2tag">Linked</span><span class="small muted">This implement:</span><select id="lplace0" title="Where this implement is"></select><span class="sp"></span><button id="ladd" title="Link another implement (or another copy of this one)">+ Add</button><button id="lend">End link</button></div>
+    <div id="stage2list"></div>
   </section>
   <aside id="side">
     <div class="tabs"><button data-tab="test" class="on">Test bench</button><button data-tab="part">Part</button></div>
@@ -404,7 +409,7 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
       <dt>Fire</dt><dd>On the Test bench, Fire a function to watch mana run through the board: cyan is powered, red has failed, amber is waiting.</dd>
       <dt>Step through</dt><dd>Walk a function one part at a time (← / → keys).</dd>
       <dt>Live</dt><dd>Runs the mana clock so storage fills, heat builds and cells decay over time.</dd>
-      <dt>⇄ Link</dt><dd>On a computer: runs this implement live beside another from your library. Beacons, calls, parcels and signals really travel between them if they are in range; the Test bench shows every wave and lets you Fire the other implement's functions.</dd>
+      <dt>⇄ Link</dt><dd>On a computer: runs this implement live beside others from your library, including more copies of itself (+ Add for more). Give each one a place and, if you like, a different ID. Beacons, calls, parcels and signals really travel between them; a linked tower routes uplinked packages. The Test bench shows every wave and lets you Fire any linked implement.</dd>
     </dl>
     <h3>Keyboard</h3>
     <dl class="keys">
@@ -419,9 +424,9 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
 </div></div>
 <div id="linkdlg" class="dlgwrap" hidden><div class="sbox">
   <div class="srow"><h2>Link two implements</h2></div>
-  <p class="small muted">Runs this implement live next to another one. Beacons, calls, parcels and signals one sends really reach the other, if it is in range, so you can test pairing and messages without setting anything by hand.</p>
+  <p class="small muted">Runs this implement live next to others, including more copies of itself. Beacons, calls, parcels and signals one sends really reach the other, if it is in range, so you can test pairing and messages without setting anything by hand.</p>
   <label class="small">Other implement<select id="lpick"></select></label>
-  <label class="small">How far apart<select id="lpickd"><option value="local">Within 1 mile (local wave)</option><option value="city">Same city (tower)</option><option value="remote">Another city (linked towers)</option></select></label>
+  <label class="small">Where it is<select id="lpickd"></select></label>
   <div class="srow"><span class="sp"></span><button id="lcancel">Cancel</button><button id="lgo" class="fire">Link and go live</button></div>
 </div></div>
 <div id="ghlib" hidden><div class="sbox" id="ghbox"></div></div>
@@ -1132,8 +1137,8 @@ function liveRound(){if(!S.live)S.live=mkLive();S.running=false;cancelAnimationF
 function liveFire(i){const f=S.an.fns[i];const r=S.live.fire(f.id,library());if(!r)return;
   (S.liveLog=S.liveLog||[]).unshift({t:S.live.t,name:f.name+heldTxt(),res:r.results.map(x=>x.ok?{ok:true,txt:x.title+(x.outcome?' — '+x.outcome.msg:'')}:{ok:false,txt:x.fail})});S.liveLog.length=Math.min(S.liveLog.length,8);
   S.liveFire=r.run?{run:r.run,until:Date.now()+1400}:null;toastFn(f,r.results);S.firing=true;renderBoard();renderLivePanel();setTimeout(()=>{S.firing=false;renderBoard()},1450)}
-function renderLivePanel(){renderLinkPanel();renderOther();const slot=$('#liveslot');if(!slot)return;if(!S.live){slot.innerHTML='';return}
-  if(S.live.events&&S.live.events.length){for(const ev of S.live.events.splice(0)){(S.liveLog=S.liveLog||[]).unshift({t:ev.t,name:ev.name,res:ev.results.map(x=>x.ok?{ok:true,txt:(x.title||'')+(x.text?' — '+x.text:'')}:{ok:false,txt:x.fail})});S.liveLog.length=Math.min(S.liveLog.length,8);toastFn({name:ev.name},ev.results)}}
+function renderLivePanel(){renderLinkPanel();renderOthers();const slot=$('#liveslot');if(!slot)return;if(!S.live){slot.innerHTML='';return}
+  if(S.live.events&&S.live.events.length){for(const ev of S.live.events.splice(0)){(S.liveLog=S.liveLog||[]).unshift({t:ev.t,name:ev.name,res:ev.results.map(x=>x.ok?{ok:true,txt:(x.title||'')+(x.text?' — '+x.text:'')}:{ok:false,txt:x.fail})});S.liveLog.length=Math.min(S.liveLog.length,8);if(!(ev.pkt&&ev.pkt.type==='beacon'&&ev.results.every(x=>x.title==='Ignored'||!x.ok)))toastFn({name:ev.name},ev.results)}}
   const L=S.live,RF=liveRefs();let h=`<div class="livebox"><div class="small"><b style="color:#bff6ff">Live · Round ${roundOf(L.t)} · ${clock(L.t)}</b> <span class="muted">${S.running?'running at '+$('#lspeed').selectedOptions[0].textContent:'paused'}. Press Fire to use whatever charge is there; ⏭ +1 round runs the next 6 seconds and pauses.</span></div>`;
   for(const c of LC()){const capM=L.capacity(c);if(!capM)continue;const st=L.store[c.id]||0;const eta=L.eta(c.id);
     const lt=c.type==='ccell'?((L.store[c.id]||0)>=L.capacity(c)-1e-6?'charged':'empty'):c.type==='slot'?(()=>{const pp=Object.assign(IW.defParams('slot'),c.params||{});return `${Math.floor(st/(pp.size*IW.MANA_PER_SP)+1e-9)} of ${pp.max} charges`})():c.type==='core'?`${IW.fmt(st/IW.MANA_PER_SP)} SP left`:eta===0?'full':eta===Infinity?(st>0?'not charging':'empty, no supply'):`full in ${IW.dur(eta)}`;
@@ -1816,48 +1821,82 @@ hint();
   tabs.addEventListener('pointerdown',e=>{if(phone())sy=e.clientY});
   window.addEventListener('pointerup',e=>{if(sy==null)return;const dy=e.clientY-sy;if(dy<-30)side.classList.add('open');else if(dy>30)side.classList.remove('open');setTimeout(()=>sy=null,0)});
 })();
-// ---------------------------------------------------------------- linked live run: two implements side by side
+// ---------------------------------------------------------------- linked live run: several implements side by side
+const PLACES=[['a','Area 1'],['b','Area 2 (across the city)'],['c','Another city']];
+const placeOpts=v=>PLACES.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${n}</option>`).join('');
+function engravedIds(b){const o={};for(const c of b.comps||[])if(c.type==='idrune'){const p=IW.cleanParams('idrune',c.params);
+  if(p.kind==='device')o[c.id]={id:IW.deviceId(String(p.serial||'').trim()||`${b.key||b.name||''}/${c.id}`),name:String(p.name||'').trim()||'Implement',device:true,serial:p.serial};
+  else if(String(p.sig||'').trim()||String(p.name||'').trim())o[c.id]={id:IW.idFor(p.sig,p.name),name:p.name,race:p.race,age:p.age,sig:p.sig}}return o}
+// a second copy of the same implement gets its own identity, so the copies can tell each other apart
+function copyIdsFor(b,n){const o={};if(!n)return o;for(const [k,v] of Object.entries(engravedIds(b))){
+  o[k]=v.device?{id:IW.deviceId(`${v.serial||k}#${n+1}`),name:`${v.name} #${n+1}`}:{id:IW.idFor(`${v.sig||''} #${n+1}`,v.name),name:`${v.name} #${n+1}`,race:v.race||'',age:v.age||''}}return o}
+function linkSides(){return S.link?[{board:S.board,place:S.link.place0,copyIds:S.link.copy0,name:S.board.name},...S.link.sides]:[]}
 function mkLive(){if(!S.link)return new IW.Live(S.board,S.ctx,library());
-  const K=new IW.LiveLink([S.board,S.link.board],{dist:S.link.dist,lib:library(),ctxs:[S.ctx,{}]});S.link.K=K;S.link.seen=0;
-  for(const [i,L] of K.sides.entries()){const f0=L.fire.bind(L);L.fire=(id,lib)=>{const f=f0(id,lib);K.exchange();return f}}
+  const all=linkSides();const K=new IW.LiveLink(all.map(x=>x.board),{lib:library(),places:all.map(x=>x.place),copyIds:all.map(x=>x.copyIds),names:all.map(x=>x.name),ctxs:[S.ctx]});
+  K.sides.forEach((L,i)=>{L.copyIds=all[i].copyIds});S.link.K=K;S.link.seen=0;
+  for(const L of K.sides){const f0=L.fire.bind(L);L.fire=(id,lib)=>{K.updateLocal();const f=f0(id,lib);K.exchange();return f}}
   return K.sides[0]}
-function linkCandidates(){const all=[...saved,...(WEB?[]:EX)];return all.filter(b=>b&&Array.isArray(b.comps)&&b.key!==S.board.key)}
-function openLinkDlg(){const L=linkCandidates();if(!L.length){flashHint('Save another implement first: there is nothing to link to.');return}
-  $('#lpick').innerHTML=L.map((b,i)=>`<option value="${i}">${esc(b.name||'Implement')}</option>`).join('');S.linkCand=L;$('#lpickd').value=S.link?S.link.dist:'local';$('#linkdlg').hidden=false}
-function startLink(board,dist){if(S.running)S.running=false;S.live=null;S.liveFire=null;S.liveLog=[];
-  S.link={board:JSON.parse(JSON.stringify(board)),dist,K:null,log:[]};$('main').classList.add('linked');$('#stage2').hidden=false;$('#l2name').textContent=board.name||'Implement';$('#ldist').value=dist;
-  S.live=mkLive();showTab('test');requestAnimationFrame(()=>{fit();renderOther()});liveToggle()}
-function endLink(){if(!S.link)return;S.running=false;S.link=null;S.live=null;$('main').classList.remove('linked');$('#stage2').hidden=true;liveBar();renderBoard();renderTest();requestAnimationFrame(fit)}
-function renderOther(){if(!S.link)return;const a=$('#svg'),b=$('#svg2');if(!a||!b)return;
-  const keep={board:S.board,live:S.live,liveFire:S.liveFire,view:S.view,debug:S.debug,sel:S.sel,group:S.group,an:S.an,dom:S.dom,pend:S.pend,pendPts:S.pendPts,armed:S.armed,firing:S.firing,undo:S.undo,mag:S.mag},rb=rubber;
-  a.id='svg_main';b.id='svg';
-  try{S.board=S.link.board;S.live=S.link.K?S.link.K.sides[1]:null;S.liveFire=S.link.fire2&&S.link.fire2.until>Date.now()?S.link.fire2:null;S.view=null;S.debug=null;S.sel=null;S.group=[];S.pend=null;S.pendPts=[];S.armed=null;S.firing=null;S.undo=[];
-    try{S.an=IW.analyse(S.board,{},library())}catch(e){S.an=null}renderBoard()}
-  catch(err){console.error(err)}
-  finally{Object.assign(S,keep);rubber=rb;b.id='svg2';a.id='svg';sizeBoard(S.board)}}
+function linkCandidates(){const all=[S.board,...saved.filter(b=>b.key!==S.board.key),...(WEB?[]:EX)];return all.filter(b=>b&&Array.isArray(b.comps))}
+function openLinkDlg(){const L=linkCandidates();
+  $('#lpick').innerHTML=L.map((b,i)=>`<option value="${i}">${esc(b.name||'Implement')}${i===0?' (another copy of this one)':''}</option>`).join('');S.linkCand=L;
+  $('#lpickd').innerHTML=placeOpts('a');$('#lgo').textContent=S.link?'Add':'Link and go live';$('#linkdlg').hidden=false}
+function copiesOf(b){const same=x=>x===b||(x&&b&&x.key&&x.key===b.key);return (same(S.board)?1:0)+(S.link?S.link.sides.filter(x=>same(x.board)).length:0)}
+function addLinked(board,place){const b=JSON.parse(JSON.stringify(board));const n=copiesOf(board);
+  const name=n?`${board.name||'Implement'} #${n+1}`:(board.name||'Implement');
+  const first=!S.link;if(first){S.link={place0:'a',copy0:{},sides:[],K:null,log:[],seen:0};$('main').classList.add('linked');$('#stage2').hidden=false}
+  S.link.sides.push({board:b,place,copyIds:copyIdsFor(board,n),name});relink(first)}
+function relink(first){const wasRunning=S.running||first;S.running=false;S.live=null;S.liveFire=null;S.liveLog=[];if(S.link)S.link.log=[];
+  buildPanes();S.live=mkLive();showTab('test');requestAnimationFrame(()=>{fit();renderOthers()});if(wasRunning)liveToggle();else{liveBar();renderBoard();renderTest()}}
+function endLink(){if(!S.link)return;S.running=false;S.link=null;S.live=null;$('main').classList.remove('linked');$('#stage2').hidden=true;$('#stage2list').innerHTML='';liveBar();renderBoard();renderTest();requestAnimationFrame(fit)}
+function buildPanes(){const box=$('#stage2list');if(!S.link){box.innerHTML='';return}$('#lplace0').innerHTML=placeOpts(S.link.place0);
+  box.innerHTML=S.link.sides.map((x,i)=>`<div class="lpane" data-ls="${i+1}"><div class="lphead"><b title="${esc(x.name)}">${esc(x.name)}</b><span class="sp"></span><select data-lplace="${i+1}" title="Where it is">${placeOpts(x.place)}</select><button data-lswap="${i+1}" title="Edit this implement instead (swaps it with yours)">⇆</button><button data-lrm="${i+1}" title="Remove it from the link">✕</button></div><div class="lpwrap"><svg id="lsvg${i+1}" xmlns="http://www.w3.org/2000/svg"></svg></div></div>`).join('');
+  box.querySelectorAll('[data-lplace]').forEach(el=>el.onchange=()=>{const i=+el.dataset.lplace;S.link.sides[i-1].place=el.value;if(S.link.K)S.link.K.sides[i].place=el.value;renderLinkPanel()});
+  box.querySelectorAll('[data-lrm]').forEach(el=>el.onclick=()=>{const i=+el.dataset.lrm;S.link.sides.splice(i-1,1);if(!S.link.sides.length)endLink();else relink()});
+  box.querySelectorAll('[data-lswap]').forEach(el=>el.onclick=()=>swapLinked(+el.dataset.lswap))}
+function swapLinked(i){const x=S.link.sides[i-1];const mine={board:JSON.parse(JSON.stringify(S.board)),place:S.link.place0,copyIds:S.link.copy0,name:S.board.name};
+  const src=saved.find(b=>b.key===x.board.key&&b.key!==S.board.key)||EX.find(b=>b.key===x.board.key&&b.key!==S.board.key);
+  const keep=S.link;S.link=null;if(src)load(src,saved.includes(src)?'saved':'example');else{S.board=IW.cleanBoard(x.board);changed()}
+  S.link=keep;S.link.place0=x.place;S.link.copy0=x.copyIds;S.link.sides[i-1]=mine;$('main').classList.add('linked');$('#stage2').hidden=false;relink()}
+function renderOthers(){if(!S.link)return;const a=$('#svg');if(!a)return;
+  S.link.sides.forEach((x,k)=>{const i=k+1,b=$('#lsvg'+i);if(!b)return;
+    const keep={board:S.board,live:S.live,liveFire:S.liveFire,view:S.view,debug:S.debug,sel:S.sel,group:S.group,an:S.an,dom:S.dom,pend:S.pend,pendPts:S.pendPts,armed:S.armed,firing:S.firing,undo:S.undo,mag:S.mag},rb=rubber;
+    a.id='svg_main';b.id='svg';
+    try{S.board=x.board;S.live=S.link.K?S.link.K.sides[i]:null;const fr=S.link.fire&&S.link.fire[i];S.liveFire=fr&&fr.until>Date.now()?fr:null;S.view=null;S.debug=null;S.sel=null;S.group=[];S.pend=null;S.pendPts=[];S.armed=null;S.firing=null;S.undo=[];
+      try{S.an=IW.analyse(S.board,{},library())}catch(e){S.an=null}renderBoard()}
+    catch(err){console.error(err)}
+    finally{Object.assign(S,keep);rubber=rb;b.id='lsvg'+i;a.id='svg';sizeBoard(S.board)}})}
+const renderOther=renderOthers;
 function waveTxt(k){const who=k.sender?`${esc(k.sender.name)} <span class="muted mono">${esc(k.sender.id)}</span>`:'unknown';
   return `${k.type}${k.spell?' ('+esc(k.spell)+')':''} from ${who}${k.recipientId?` → <span class="mono">${esc(k.recipientId)}</span>`:k.type==='beacon'?'':' → no recipient'}`}
 function renderLinkPanel(){const slot=$('#linkslot');if(!slot)return;if(!S.link){slot.innerHTML='';return}
-  const K=S.link.K,names=[S.board.name||'This implement',S.link.board.name||'Linked implement'];
-  let an2=null;try{an2=IW.analyse(S.link.board,{},library())}catch(e){}
-  const fns=an2?an2.fns.filter(f=>!f.incoming&&S.link.board.comps.some(c=>c.id===f.id)):[];
-  if(K&&K.sides[1].events.length){for(const ev of K.sides[1].events.splice(0))S.link.log.unshift({t:ev.t,side:1,ev});}
+  const K=S.link.K,all=linkSides(),names=K?K.sides.map(L=>L.name):all.map(x=>x.name),pl=v=>(PLACES.find(p=>p[0]===v)||PLACES[0])[1].split(' (')[0];
+  if(K)K.sides.forEach((L,i)=>{if(i&&L.events.length)for(const ev of L.events.splice(0))S.link.log.unshift({t:ev.t,side:i,ev})});
   if(K&&K.log.length>S.link.seen){for(const e of K.log.slice(S.link.seen))S.link.log.unshift({t:e.t,wave:e});S.link.seen=K.log.length}
-  S.link.log.length=Math.min(S.link.log.length,60);
-  let h=`<div class="linkbox"><h3>Linked with ${esc(names[1])}</h3><div class="small muted">${{local:'Within 1 mile: antennas reach each other directly.',city:'Same city: only packages through a tower uplink arrive.',remote:'Another city: packages need towers linked to other cities.'}[S.link.dist]}</div>`;
-  if(fns.length)h+=`<div style="margin-top:6px">${fns.map((f,i)=>`<div class="lfn"><span><b>${esc(f.name)}</b> <span class="muted small">${esc(f.trigger||'')}</span></span><button class="fire" data-l2fire="${esc(f.id)}">Fire</button></div>`).join('')}</div>`;
-  h+=`<div class="wlog">${S.link.log.length?S.link.log.map(x=>{if(x.wave){const e=x.wave;return `<div class="${e.ok?'ok':'bad'}">${clock(e.t)} · ${esc(e.from?names[1]:names[0])} → ${esc(e.from?names[0]:names[1])}: ${waveTxt(e.pkt)}${e.ok?'':` <span class="muted">(${esc(e.why||'not delivered')})</span>`}</div>`}
-      const ev=x.ev;return `<div class="sub">${clock(ev.t)} · ${esc(names[1])} heard it: ${ev.results.map(r=>r.ok?esc(r.title||'')+(r.text?' — '+esc(r.text):''):'<span class="bad">'+esc(r.fail||'')+'</span>').join(' · ')}</div>`}).join(''):'<div class="muted">No waves yet. Press Live, or Fire a function that broadcasts.</div>'}</div></div>`;
+  S.link.log.length=Math.min(S.link.log.length,80);
+  const typing=document.activeElement&&slot.contains(document.activeElement);
+  let h=`<div class="linkbox"><h3>Linked implements</h3><div class="small muted">Antennas reach the same area. Uplinks go through a linked tower in the same city (its mast decides how far), or your library's tower if none is linked.</div>`;
+  all.forEach((x,i)=>{const eng=engravedIds(x.board),ids=Object.keys(eng);let an=null;if(i){try{an=IW.analyse(x.board,{},library())}catch(e){}}
+    const fns=an?an.fns.filter(f=>!f.incoming&&x.board.comps.some(c=>c.id===f.id)):[];
+    h+=`<div class="lside"><b>${esc(names[i])}</b> <span class="muted small">· ${esc(pl(x.place))}${i?'':' · the one you are editing'}</span>`;
+    if(ids.length)h+=`<div class="lids">${ids.map(cid=>{const v=x.copyIds[cid]||eng[cid];return `<div class="row"><span class="small muted">ID</span><input type="text" class="mono" data-lid="${i}|${cid}|id" value="${esc(v.id)}" title="The ID this implement answers to in the link"><input type="text" data-lid="${i}|${cid}|name" value="${esc(v.name||'')}" title="Name sent with its waves"></div>`}).join('')}</div>`;
+    if(fns.length)h+=fns.map(f=>`<div class="lfn"><span><b>${esc(f.name)}</b> <span class="muted small">${esc(f.trigger||'')}</span></span><button class="fire" data-lfire="${i}|${esc(f.id)}">Fire</button></div>`).join('');
+    h+='</div>'});
+  h+=`<div class="wlog">${S.link.log.length?S.link.log.map(x=>{if(x.wave){const e=x.wave;const to=e.to&&e.to.length?e.to.map(j=>esc(names[j])).join(', '):'no one';
+      return `<div class="${e.ok?'ok':'bad'}">${clock(e.t)} · ${esc(names[e.from])} → ${to}${e.via!=null?` <span class="muted">via ${esc(names[e.via])}</span>`:''}: ${waveTxt(e.pkt)}${e.ok?'':` <span class="muted">(${esc(e.why||'not delivered')})</span>`}</div>`}
+      const ev=x.ev;return `<div class="sub">${clock(ev.t)} · ${esc(names[x.side])}: ${ev.results.map(r=>r.ok?esc(r.title||'')+(r.text?' — '+esc(r.text):''):'<span class="bad">'+esc(r.fail||'')+'</span>').join(' · ')}</div>`}).join(''):'<div class="muted">No waves yet. Press Live, or Fire a function that broadcasts.</div>'}</div></div>`;
+  if(typing){const tmp=document.createElement('div');tmp.innerHTML=h;const nw=tmp.querySelector('.wlog'),ow=slot.querySelector('.wlog');if(nw&&ow)ow.innerHTML=nw.innerHTML;return}
   slot.innerHTML=h;
-  slot.querySelectorAll('[data-l2fire]').forEach(btn=>btn.onclick=()=>{if(!S.link.K){S.live=mkLive()}const K2=S.link.K;const f=K2.sides[1].fire(btn.dataset.l2fire,library());
-    if(f){S.link.fire2={run:f.run,until:Date.now()+1600};const ok=f.results.filter(r=>r.ok).map(r=>r.title).join(', ');S.link.log.unshift({t:K2.t,side:1,ev:{t:K2.t,name:f.name,results:f.results}});}
-    renderLinkPanel();renderOther();renderLivePanel()})}
-$('#blink').onclick=openLinkDlg;$('#lcancel').onclick=()=>{$('#linkdlg').hidden=true};
-$('#lgo').onclick=()=>{const b=S.linkCand&&S.linkCand[+$('#lpick').value];$('#linkdlg').hidden=true;if(b)startLink(b,$('#lpickd').value)};
+  slot.querySelectorAll('[data-lid]').forEach(inp=>inp.onchange=()=>{const [i,cid,f]=inp.dataset.lid.split('|');const x=all[+i];const eng=engravedIds(x.board)[cid]||{};
+    const cur=Object.assign({},eng,x.copyIds[cid]||{});cur[f]=inp.value.trim()||eng[f]||'';const co=Object.assign({},x.copyIds,{[cid]:cur});
+    if(+i===0)S.link.copy0=co;else S.link.sides[+i-1].copyIds=co;if(S.link.K)S.link.K.sides[+i].copyIds=co;setTimeout(()=>{inp.blur();renderLinkPanel()},0)});
+  slot.querySelectorAll('[data-lfire]').forEach(btn=>btn.onclick=()=>{const [i,id]=btn.dataset.lfire.split('|');if(!S.link.K)S.live=mkLive();const K2=S.link.K;
+    if(+i===0){const n=S.an.fns.findIndex(f=>f.id===id);if(n>=0)fire(n);return}
+    const f=K2.sides[+i].fire(id,library());if(f){(S.link.fire=S.link.fire||{})[+i]={run:f.run,until:Date.now()+1600};S.link.log.unshift({t:K2.t,side:+i,ev:{t:K2.t,name:f.name,results:f.results}})}
+    renderLinkPanel();renderOthers();renderLivePanel()})}
+$('#blink').onclick=openLinkDlg;$('#ladd').onclick=openLinkDlg;$('#lcancel').onclick=()=>{$('#linkdlg').hidden=true};
+$('#lgo').onclick=()=>{const b=S.linkCand&&S.linkCand[+$('#lpick').value];$('#linkdlg').hidden=true;if(b)addLinked(b,$('#lpickd').value)};
 $('#lend').onclick=endLink;
-$('#ldist').onchange=e=>{if(!S.link)return;S.link.dist=e.target.value;if(S.link.K){S.link.K.dist=S.link.dist;for(const L of S.link.K.sides)L.ctx=Object.assign({},L.ctx,{recipient:S.link.dist})}renderLinkPanel()};
-$('#lswap').onclick=()=>{if(!S.link)return;const other=S.link.board,dist=S.link.dist;const mine=JSON.parse(JSON.stringify(S.board));const src=saved.find(b=>b.key===other.key)||EX.find(b=>b.key===other.key);
-  endLink();if(src)load(src,saved.includes(src)?'saved':'example');else{S.board=IW.cleanBoard(other);changed()}startLink(mine,dist)};
+$('#lplace0').onchange=e=>{if(!S.link)return;S.link.place0=e.target.value;if(S.link.K)S.link.K.sides[0].place=e.target.value;renderLinkPanel()};
 window.__S=S;
 })();
 
