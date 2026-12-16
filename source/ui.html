@@ -428,7 +428,8 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
 'use strict';
 const G=20, BW=92, BH=42, CW=5, CH=3;
 // part footprint in grid units: Module Chips are double size
-const cw=c=>c&&c.type==='module'?10:CW, ch=c=>c&&c.type==='module'?6:CH;
+const bigJct=c=>!!(c&&c.type==='cjunction'&&c.params&&IW.pinsOf(c).ins.length>3);
+const cw=c=>c&&c.type==='module'?10:CW, ch=c=>c&&c.type==='module'?6:bigJct(c)?5:CH;
 // a Module Chip's pins sit on grid lines (1 grid apart, closer only when there are more than five)
 function chipPinY(n,i){const sp=n<=5?G:4*G/Math.max(1,n-1);const top=n<=5?(ch({type:'module'})*G-(n-1)*sp)/2:G;return Math.round(top+i*sp)}
 const NS='http://www.w3.org/2000/svg';
@@ -533,7 +534,7 @@ function toSvg(e){const svg=$('#svg');const pt=svg.createSVGPoint();pt.x=e.clien
 const comp=id=>S.board.comps.find(c=>c.id===id);
 const SS=1.5,SX=(CW*G-40*SS)/2,SY=(CH*G-24*SS)/2;
 // lead positions; a Cooling Junction spreads however many pins it has down the full height of the part
-function leadsOf(c){if(c.type==='sequencer'){const n=IW.pinsOf(c).outs.length;const ys=n===2?[5,19]:n===3?[4,12,20]:[3,9,15,21];return{in:[[2,12],[2,20]],out:ys.map(y=>[38,y])}}if(c.type==='module'&&c.ports){const f=n=>Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(c.ports.ins.length).map(y=>[2,y]),out:f(c.ports.outs.length).map(y=>[38,y])}}if(c.type==='cjunction'){const P=IW.pinsOf(c),f=n=>Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(P.ins.length).map(y=>[2,y]),out:f(P.outs.length).map(y=>[38,y])}}return IW_SYM.leads(c.type)}
+function leadsOf(c){if(c.type==='sequencer'){const n=IW.pinsOf(c).outs.length;const ys=n===2?[5,19]:n===3?[4,12,20]:[3,9,15,21];return{in:[[2,12],[2,20]],out:ys.map(y=>[38,y])}}if(c.type==='module'&&c.ports){const f=n=>Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(c.ports.ins.length).map(y=>[2,y]),out:f(c.ports.outs.length).map(y=>[38,y])}}if(c.type==='cjunction'){const P=IW.pinsOf(c),f=n=>n>3?Array.from({length:n},(_,i)=>(10+i*16-SY)/SS):Array.from({length:n},(_,i)=>n===1?12:-4.5+i*(33/(n-1)));return{in:f(P.ins.length).map(y=>[2,y]),out:f(P.outs.length).map(y=>[38,y])}}return IW_SYM.leads(c.type)}
 function leadXY(c,side,i){if(typeof c==='string')c={type:c,params:{}};if(c.type==='module'){const P=IW.pinsOf(c),n=(side==='in'?P.ins:P.outs).length;return{x:side==='in'?14:cw(c)*G-14,y:chipPinY(n,Math.max(0,i))}}const L=leadsOf(c)[side]||[];const q=L[i]||L[L.length-1]||[side==='in'?2:38,12];return{x:SX+q[0]*SS,y:SY+q[1]*SS}}
 function pinPos(c,port,side){const P=IW.pinsOf(c);const list=side==='in'?P.ins:P.outs;const i=list.indexOf(port);const l=leadXY(c,side,i);
   return{x:c.x*G+(side==='in'?0:cw(c)*G),y:c.y*G+l.y}}

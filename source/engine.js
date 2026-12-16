@@ -30,6 +30,7 @@ const ATT_EL = { charged: 'lightning', frozen: 'cold', heated: 'fire' };
 const ATT_SPELLS = { charged: [], frozen: [], heated: [] };   // attuned mana can't shape any spell from a Spell Matrix
 const ATT_RUNES = { charged: ['discharge'], frozen: ['frostrune'], heated: ['flamerune'] };   // each attunement has exactly one output
 const ATT_OUT = { charged: 'Discharge Rune', frozen: 'Frost Rune, Active Cooler, Cryo Lock or Cooling Support', heated: 'Flame Rune or Warming Support' };
+const COOLER_SIZES = [1, 2, 3, 5, 10];   // one cooler tops out at 10 heat/s; more cooling means more coolers joined by a Cooling Junction
 const CELL_ATT_LOSS = 0.5, CELL_ATT_DRAIN = 1;   // a Mana Cell holding attuned mana: half of what comes in turns to heat, and the store drains 1 mana/s as heat
 const UNSTABLE_AFTER = 60;   // s: a Charge Cell holding attuned (dragon) mana leaks it after this long unless a Cryo Lock holds it
 const SUPPORT_DRAW = { attuned: 0.05, plain: 0.15 };  // mana/s for Warming / Cooling Support
@@ -412,10 +413,10 @@ const COMP = {
   ignition: { cat: 'Dragon', name: 'Ignition System', tag: 'IGN-SYS', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
   cooler: { cat: 'Cooling', name: 'Active Cooler', tag: 'COOL', ins: ['in'], outs: ['cool'], gp: 40,
-    params: { size: P('Removes up to (heat/s)', 'number', 1, null, { min: 0.5, max: 50, step: 0.5 }) } },
+    params: { size: P('Removes up to', 'select', '1', COOLER_SIZES.map(v => [String(v), v + ' heat/s'])) } },
   cryolock: { cat: 'Cooling', name: 'Cryo Lock', tag: 'CRYO', ins: ['in'], outs: ['lock'], gp: 60, params: {} },
-  cjunction: { cat: 'Cooling', name: 'Cooling Junction', tag: 'C-JCT', ins: ['c1', 'c2', 'c3'], outs: ['out'], gp: 30,
-    params: { ins: P('Cooler inputs', 'number', 1, null, { min: 1, max: 3 }) } },
+  cjunction: { cat: 'Cooling', name: 'Cooling Junction', tag: 'C-JCT', ins: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], outs: ['out'], gp: 30,
+    params: { ins: P('Cooler inputs', 'number', 1, null, { min: 1, max: 6 }) } },
   // ---- modifiers
   touch: { cat: 'Modifier', name: 'Touch Limiter', tag: 'TOUCH', ins: ['in'], outs: ['out'], gp: 4, params: {}, adj: -1 },
   object: { cat: 'Modifier', name: 'Object Targeter', tag: 'OBJ', ins: ['in'], outs: ['out'], gp: 6, adj: -1,
@@ -769,7 +770,7 @@ const INFO = {
   },
   cooler: {
     short: "Removes heat from the parts it is wired to.",
-    desc: "Removes heat from the parts on its cooling line, spending 1 mana for each point of heat it removes, up to the size you set; a bigger cooler costs more. It runs on plain mana, or on frozen mana as coolant: then it works at twice its size and each mana removes 3 heat.",
+    desc: "Removes heat from the parts on its cooling line, spending 1 mana for each point of heat it removes. One cooler removes at most 10 heat/s; for more, join several coolers with a Cooling Junction. A bigger cooler costs more. It runs on plain mana, or on frozen mana as coolant: then it works at twice its size and each mana removes 3 heat.",
     pins: {"in": "Plain or frozen mana to run it.", "cool": "Its cooling, to a part's cool pin or a Cooling Junction."},
   },
   cryolock: {
@@ -779,8 +780,8 @@ const INFO = {
   },
   cjunction: {
     short: "Shares cooling between several parts.",
-    desc: "Pools the cooling from up to three Active Coolers and shares it between any number of parts, drawing heat from whichever need it most. More inputs cost more. The Board check warns if the pool cannot keep up.",
-    pins: {"c1": "Cooling from an Active Cooler.", "c2": "Cooling from a second cooler.", "c3": "Cooling from a third cooler.", "out": "Shared cooling, to as many cool pins as you need."},
+    desc: "Pools the cooling from up to six Active Coolers and shares it between any number of parts, drawing heat from whichever need it most. More inputs cost more. The Board check warns if the pool cannot keep up.",
+    pins: {"c1": "Cooling from an Active Cooler.", "c2": "Cooling from a second cooler.", "c3": "Cooling from a third cooler.", "c4": "Cooling from a fourth cooler.", "c5": "Cooling from a fifth cooler.", "c6": "Cooling from a sixth cooler.", "out": "Shared cooling, to as many cool pins as you need."},
   },
   touch: {
     short: "Reduces the spell's range to touch for 1 SP less.",
@@ -1126,6 +1127,7 @@ function cleanBoard(b) {
   for (let c of Array.isArray(b.comps) ? b.comps : []) {
     if (!c || typeof c !== 'object' || !COMP[c.type] || c.id == null || seen.has(String(c.id))) continue; seen.add(String(c.id));
     if (c.type === 'switch' && c.params && c.params.mode === 'signal') c = Object.assign({}, c, { type: 'sigswitch' });
+    if (c.type === 'cooler' && c.params && c.params.size != null && !COOLER_SIZES.map(String).includes(String(c.params.size))) { const v = +c.params.size || 1; const n = COOLER_SIZES.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) || (Math.abs(x - v) === Math.abs(b - v) && x > b) ? x : b, 1); c = Object.assign({}, c, { params: Object.assign({}, c.params, { size: String(v >= 10 ? 10 : n) }) }); }
     if (c.type === 'core' && c.params && c.params.grade != null && c.params.cr == null) c = Object.assign({}, c, { params: Object.assign({}, c.params, { cr: Math.min(30, Math.max(6, (+c.params.grade || 6) + 5)) }) }); // older cores were set by SP
     const nc = { id: String(c.id), type: c.type, x: Math.max(0, Math.min(200, Math.round(finiteNum(c.x, 0)))), y: Math.max(0, Math.min(200, Math.round(finiteNum(c.y, 0)))), params: cleanParams(c.type, c.params) };
     if (c.type === 'module' && c.ports && Array.isArray(c.ports.ins) && Array.isArray(c.ports.outs)) { const okP = a => [...new Set(a.filter(x => typeof x === 'string' && x.length && x.length < 30))].slice(0, 8); nc.ports = { ins: okP(c.ports.ins), outs: okP(c.ports.outs) }; }
