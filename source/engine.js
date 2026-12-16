@@ -202,7 +202,7 @@ function spellFrom(o) {
   if (o.effect === 'atk' || o.effect === 'save' || o.effect === 'auto') { sp.roll = o.effect; sp.dice = [o.dn, o.ds]; sp.dtype = o.dtype; if (o.effect === 'save') { sp.save = o.save; sp.half = o.half; }
     if (o.lvl === 0) sp.cscale = true; else if (o.up) sp.up = o.up; }
   if (o.effect === 'heal') { sp.heal = [o.dn, o.ds]; if (o.lvl > 0 && o.up) sp.hup = o.up; }
-  if (o.lvl === 0 && !sp.cscale) sp.costs = [0.5];   // damage cantrips scale with SP like the built-in ones (CANTRIP_COSTS)
+  if (o.lvl === 0 && !sp.cscale) sp.costs = [0.5];   // every cantrip costs 0.5 SP and can't be upcast
   const durTxt = o.dur ? ` ${o.conc ? 'Concentration, up to' : 'Lasts'} ${(DUR_OPTS.find(d => d[0] === o.dur) || [0, ''])[1].toLowerCase()}.` : '';
   sp.say = r => { let m = '';
     if (o.effect === 'atk') m = ` Spell attack (${r.atk}); on a hit it deals ${r.dmg} ${r.dtype} damage.`;
@@ -260,7 +260,7 @@ const customSpells = () => Object.values(SPELLS).filter(s => s.custom).map(s => 
 
 function tierCosts(sp) {
   if (sp.costs) return sp.costs.slice();
-  if (sp.lvl === 0 && sp.cscale) return CANTRIP_COSTS.slice();
+  if (sp.lvl === 0 && sp.cscale) return [0.5];   // cantrips can't be upcast: always 0.5 SP, never stronger
   if (sp.lvl === 0) return [1];
   return COST.slice(sp.lvl);
 }
@@ -2217,7 +2217,7 @@ function resolve(s, comp, p, ctx, lib, board) {
   let maxT = costs.length - 1;
   if (s.cap != null) maxT = Math.min(maxT, sp.lvl === 0 ? Math.max(0, s.cap === 0 ? 0 : Math.min(3, s.cap)) : Math.max(0, s.cap - sp.lvl));
   if (s.mods.held) maxT = 0;
-  const scales = !!(sp.cscale || sp.up || sp.hup || sp.sup || sp.scales || (sp.costs && sp.costs.length > 1));
+  const scales = !!(sp.up || sp.hup || sp.sup || sp.scales || (sp.costs && sp.costs.length > 1));
   if (!scales) maxT = 0;
   let tier = -1; for (let t = 0; t <= maxT; t++) if (tierCost(t) <= mana + 1e-9) tier = t;
   if (tier < 0) return fail(s.instant ? `${sp.name} needs ${tierCost(0)} SP all at once, but only ${mana > 0 && mana < 0.1 ? mana.toFixed(3) : fmt(mana)} SP reaches the matrix in that moment. A Spell Matrix holds nothing, so put a capacitor (or a cell with a bigger output) in front of it` : `${sp.name} needs ${tierCost(0)} SP here, only ${fmt(mana)} reaches the emitter`);
@@ -2277,11 +2277,11 @@ function resolve(s, comp, p, ctx, lib, board) {
   } else if (s.mods.rider) R.warn.push('Signal Rider has no wave to ride (no antenna or uplink after it)');
 
   // dice
-  if (sp.dice) { const n = sp.cscale ? sp.dice[0] * (tier + 1) : sp.dice[0] + (sp.up || 0) * tier; r.dmg = `${n}d${sp.dice[1]}`; }
+  if (sp.dice) { const n = sp.cscale ? sp.dice[0] : sp.dice[0] + (sp.up || 0) * tier; r.dmg = `${n}d${sp.dice[1]}`; }
   if (sp.heal) r.heal = `${sp.heal[0] + (sp.hup || 0) * tier}d${sp.heal[1]}`;
   if (sp.sleepHP) r.sleep = `${sp.sleepHP[0] + sp.sup * tier}d${sp.sleepHP[1]} HP`;
 
-  const lvlTxt = sp.rune ? (tier ? `charge ${tier + 1}` : 'base charge') : sp.lvl === 0 ? (sp.cscale ? `cantrip, ${CANTRIP_TIER[tier]}` : 'cantrip') : `${ORD[R.level]} level${tier ? ` (upcast +${tier})` : ''}`;
+  const lvlTxt = sp.rune ? (tier ? `charge ${tier + 1}` : 'base charge') : sp.lvl === 0 ? 'cantrip' : `${ORD[R.level]} level${tier ? ` (upcast +${tier})` : ''}`;
   R.title = `${sp.name} — ${lvlTxt}`;
   if (s.mods.held) { const h = s.mods.held; R.lines.push(`Held by the Concentration Core, so the wielder doesn't have to concentrate: this instance costs ${fmt(h.each != null ? h.each : h.upkeep)} mana/s${h.instances > 1 ? ` (${h.instances} instances, ${fmt(h.upkeep)} mana/s for the core)` : ''}.`); R.title += ' (held)'; }
   else if (sp.conc) R.warn.push('Concentration spell: without a Concentration Core the wielder has to concentrate on it');
