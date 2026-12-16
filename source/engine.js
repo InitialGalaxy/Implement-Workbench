@@ -305,16 +305,16 @@ const PHIAL_GP = { 14: 25000, 16: 50000, 18: 100000, 20: 200000, 22: 400000, 24:
 const PHIAL_DRAW = { 14: 0.05, 16: 0.075, 18: 0.1, 20: 0.15, 22: 0.2, 24: 0.3, 26: 0.4, 28: 0.5 };
 const fr3 = x => x === Infinity ? 'unlimited' : x < 1 ? String(+(+x).toFixed(3)) : fmt(x);
 const fmtGp = n => Number(n).toLocaleString('en-US');
-const CATS = ['Power', 'Dragon', 'Cooling', 'Flow', 'Logic', 'Sensor', 'Spell', 'Modifier', 'Network', 'Emitter', 'Module'];
+const CATS = ['Power', 'Flow', 'Logic', 'Spell', 'Modifier', 'Sensor', 'Network', 'Emitter', 'Cooling', 'Dragon', 'Module'];
 const CAT_COLOR = { Sensor: '#4fb39a', Cooling: '#69b7ff', Dragon: '#e0613a', Module: '#b07cc6', Power: '#d9a441', Flow: '#8fa3b0', Logic: '#4a4a52', Spell: '#7b5bd6', Modifier: '#3e8e7e', Network: '#3a7bc8', Emitter: '#c8553a' };
 
 const COMP = {
   // ---- power
-  intake: { cat: 'Power', name: 'Ambient Crystal', tag: 'INTAKE', ins: [], outs: ['out'], gp: 5,
+  intake: { cat: 'Power', name: 'Ambient Crystal', tag: 'CRYSTAL', ins: [], outs: ['out'], gp: 5,
     params: { rate: P('Mana drawn in per second', 'select', 0.25, CRYSTALS) } },
-  proto: { cat: 'Power', name: 'Prototype Crystal', tag: 'PROTO', ins: [], outs: ['out'], gp: 0,
+  proto: { cat: 'Power', name: 'Prototype Crystal', tag: 'TEST-X', ins: [], outs: ['out'], gp: 0,
     params: { rate: P('Mana per second (any amount)', 'number', 120, null, { min: 0, max: 100000, step: 1 }) } },
-  battery: { cat: 'Power', name: 'Mana Cell', tag: 'CELL', ins: ['in', 'cool'], outs: ['out'], gp: 20,
+  battery: { cat: 'Power', name: 'Mana Cell', tag: 'MANA', ins: ['in', 'cool'], outs: ['out'], gp: 20,
     params: { cap: P('Holds (spell points)', 'select', 10, [[3, '3 SP · 180 mana'], [6, '6 SP · 360 mana'], [10, '10 SP · 600 mana'], [20, '20 SP · 1,200 mana'], [50, '50 SP · 3,000 mana'], [100, '100 SP · 6,000 mana']]),
       flow: P('Feeds out up to (mana/s)', 'select', 30, [[5, '5 mana/s'], [10, '10 mana/s'], [30, '30 mana/s'], [60, '60 mana/s'], [120, '120 mana/s'], [200, '200 mana/s'], [500, '500 mana/s']]) } },
   core: { cat: 'Power', name: 'Monster Core', tag: 'CORE', ins: [], outs: ['out'], gp: 25,
@@ -329,7 +329,7 @@ const COMP = {
     params: { size: P('SP per charge', 'select', 2, capOpts), max: P('Maximum charges', 'number', 3, null, { min: 1, max: 10 }),
       decay: P('Empties if no new charge for', 'select', 'none', [['none', 'Never (only on a rest)'], ['60', '1 minute'], ['600', '10 minutes']]),
     }, hidden: true },
-  ccell: { cat: 'Power', name: 'Charge Cell', tag: 'CELL1', ins: ['in', 'cool'], outs: ['out', 'overflow', 'full'], gp: 15,
+  ccell: { cat: 'Power', name: 'Charge Cell', tag: 'CHARGE', ins: ['in', 'cool'], outs: ['out', 'overflow', 'full'], gp: 15,
     params: { size: P('SP per charge', 'select', 1, capOpts), decay: P('Empties if unused for', 'select', 'none', [['none', 'Never (only on a rest)'], ['60', '1 minute'], ['600', '10 minutes']]) } },
   cap: { cat: 'Power', name: 'Mana Capacitor', tag: 'CAP', ins: ['in', 'cool'], outs: ['out'], gp: 8,
     params: { size: P('Capacity', 'select', 2, capOpts) } },
@@ -371,7 +371,7 @@ const COMP = {
     params: { interval: P('Recast every', 'select', 6, [[1, '1 second'], [6, '6 seconds (each round)'], [60, '1 minute'], [600, '10 minutes'], [3600, '1 hour'], [28800, '8 hours']]),
       draw: P('SP per cast', 'select', 'auto', [['auto', 'Whatever the spell after it costs'], [0.5, '0.5 SP'], [1, '1 SP'], [2, '2 SP'], [3, '3 SP'], [5, '5 SP'], [6, '6 SP'], [7, '7 SP']]) } },
   fault: { cat: 'Logic', name: 'Fault Sensor', tag: 'FAULT', ins: ['in'], outs: ['out'], gp: 60, params: {} },
-  latch: { cat: 'Logic', name: 'Concentration Core', tag: 'CC', ins: ['set', 'power', 'release'], outs: ['out'], gp: 120,
+  latch: { cat: 'Logic', name: 'Concentration Core', tag: 'C-CORE', ins: ['set', 'power', 'release'], outs: ['out'], gp: 120,
     params: { mode: P('Running cost', 'select', 'auto', [['auto', 'Auto: spell cost × outputs'], ['manual', 'Manual']]), upkeep: P('Manual running cost (mana/s)', 'number', 10, null, { min: 0, max: 100000, step: 1 }) } },
   and: { cat: 'Logic', name: 'AND Gate', tag: 'AND', ins: ['a', 'b'], outs: ['out'], gp: 4, params: {} },
   or: { cat: 'Logic', name: 'OR Gate', tag: 'OR', ins: ['a', 'b'], outs: ['out'], gp: 4, params: {} },
@@ -386,14 +386,14 @@ const COMP = {
   attuner: { cat: 'Spell', name: 'Core Socket', tag: 'SOCKET', ins: ['in'], outs: ['out'], gp: 12,
     params: { el: P('Socketed core', 'select', 'lightning', coreEl.slice(1)) } },
   resus: { cat: 'Spell', name: 'Resuscitation Rune', tag: 'RESUS', ins: ['in'], outs: ['out'], gp: 20, params: {} },
-  discharge: { cat: 'Dragon', name: 'Discharge Rune', tag: 'DISCH', ins: ['in'], outs: ['out'], gp: 60, params: {} },
+  discharge: { cat: 'Dragon', name: 'Discharge Rune', tag: 'DIS-RUNE', ins: ['in'], outs: ['out'], gp: 60, params: {} },
   frostrune: { cat: 'Dragon', name: 'Frost Rune', tag: 'FROST', ins: ['in'], outs: ['out'], gp: 60, params: {} },
   flamerune: { cat: 'Dragon', name: 'Flame Rune', tag: 'FLAME', ins: ['in'], outs: ['out'], gp: 60, params: {} },
   phial: { cat: 'Spell', name: 'Phial', tag: 'PHIAL', ins: ['in'], outs: ['out'], gp: 25000,
     params: { stat: P('Ability', 'select', 'str', STATS.map(([k, n]) => [k, n])), score: P('Sets the score to', 'select', 14, PHIAL_SCORES.map(v => [v, `${v} · ${fmtGp(PHIAL_GP[v])} gp · ${PHIAL_DRAW[v]} mana/s`])) } },
   warmsup: { cat: 'Spell', name: 'Warming Support', tag: 'WARM', ins: ['in'], outs: [], gp: 150, params: {} },
   coolsup: { cat: 'Spell', name: 'Cooling Support', tag: 'CHILL', ins: ['in'], outs: [], gp: 150, params: {} },
-  drune: { cat: 'Spell', name: 'Damage Rune', tag: 'RUNE', ins: ['in'], outs: ['out'], gp: 40,
+  drune: { cat: 'Spell', name: 'Damage Rune', tag: 'DMG', ins: ['in'], outs: ['out'], gp: 40,
     params: { dtype: P('Damage type', 'select', 'fire', [['fire', 'Fire'], ['cold', 'Cold (ice)'], ['lightning', 'Lightning'], ['acid', 'Acid'], ['poison', 'Poison'], ['necrotic', 'Necrotic'], ['radiant', 'Radiant'], ['psychic', 'Psychic'], ['force', 'Force'], ['bludgeoning', 'Bludgeoning'], ['piercing', 'Piercing'], ['slashing', 'Slashing']]) } },
   tlock: { cat: 'Spell', name: 'Target Lock', tag: 'T-LOCK', ins: ['in', 'target'], outs: ['out'], gp: 30, params: {} },
   psensor: { cat: 'Sensor', name: 'Pulse Sensor', tag: 'PULSE', ins: ['in', 'cool', 'spell'], outs: ['found'], gp: 50,
@@ -403,12 +403,12 @@ const COMP = {
       range: P('Range', 'select', 30, SENSE_RANGES) } },
   ssensor: { cat: 'Sensor', name: 'Sensitive Sensor', tag: 'SENSE', ins: ['in', 'cool', 'spell'], outs: ['found'], gp: 120,
     params: { mat: P('Looks for creatures carrying', 'select', 'MAT-IRON', [['MAT-IRON', 'Iron']]), range: P('Range', 'select', 30, [[30, '30 ft'], [60, '60 ft']]) } },
-  concussion: { cat: 'Spell', name: 'Concussion Rune', tag: 'CONC', ins: ['in'], outs: ['out'], gp: 80, params: {} },
-  organ: { cat: 'Dragon', name: 'Discharge System', tag: 'DSCHG', ins: ['in', 'cool'], outs: ['out'], gp: 300,
+  concussion: { cat: 'Spell', name: 'Concussion Rune', tag: 'CONCUSS', ins: ['in'], outs: ['out'], gp: 80, params: {} },
+  organ: { cat: 'Dragon', name: 'Discharge System', tag: 'DIS-SYS', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
-  venting: { cat: 'Dragon', name: 'Venting System', tag: 'VENT-S', ins: ['in', 'cool'], outs: ['out'], gp: 300,
+  venting: { cat: 'Dragon', name: 'Venting System', tag: 'VENT-SYS', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
-  ignition: { cat: 'Dragon', name: 'Ignition System', tag: 'IGNIT', ins: ['in', 'cool'], outs: ['out'], gp: 300,
+  ignition: { cat: 'Dragon', name: 'Ignition System', tag: 'IGN-SYS', ins: ['in', 'cool'], outs: ['out'], gp: 300,
     params: { quality: P('Harvest quality', 'select', 'normal', QUALITY) } },
   cooler: { cat: 'Cooling', name: 'Active Cooler', tag: 'COOL', ins: ['in'], outs: ['cool'], gp: 40,
     params: { size: P('Removes up to (heat/s)', 'number', 1, null, { min: 0.5, max: 50, step: 0.5 }) } },
@@ -424,7 +424,7 @@ const COMP = {
     params: { extend: P('Keep it going for', 'select', '600', [['60', '1 minute'], ['600', '10 minutes'], ['3600', '1 hour'], ['28800', '8 hours'], ['86400', '24 hours']]) } },
   lens: { cat: 'Modifier', name: 'Focus Lens', tag: 'LENS', ins: ['in'], outs: ['out'], gp: 40,
     params: { tier: P('Lens grade', 'select', 1, [[1, '+1 (cut quartz)'], [2, '+2 (clear crystal)'], [3, '+3 (flawless gem)']]) } },
-  contraband: { cat: 'Modifier', name: 'Contraband Ward', tag: 'WARD', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
+  contraband: { cat: 'Modifier', name: 'Contraband Ward', tag: 'CONTRA', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
   sieve: { cat: 'Modifier', name: 'Arcane Sieve', tag: 'SIEVE', ins: ['in'], outs: ['out'], gp: 15, params: {}, draw: 1 },
   // ---- network & data
   idrune: { cat: 'Network', name: 'Identity Rune', tag: 'ID', ins: ['in'], outs: ['data'], gp: 10,
@@ -459,10 +459,10 @@ const COMP = {
     params: { radius: P('Radius', 'select', 10, [[10, '10 ft radius'], [20, '20 ft radius'], [30, '30 ft radius']]) } },
   line: { cat: 'Emitter', name: 'Long Bore', tag: 'LINE', ins: ['in'], outs: [], gp: 70, emitter: true,
     params: { length: P('Line length', 'select', 60, [[30, '30 ft line'], [60, '60 ft line'], [100, '100 ft line']]) } },
-  cube: { cat: 'Emitter', name: 'Wave Emitter', tag: 'SWEEP', ins: ['in'], outs: [], gp: 70, emitter: true,
+  cube: { cat: 'Emitter', name: 'Wave Emitter', tag: 'CUBE', ins: ['in'], outs: [], gp: 70, emitter: true,
     params: { size: P('Wave size', 'select', 15, [[10, '10 ft cube'], [15, '15 ft cube'], [30, '30 ft cube']]) } },
   contact: { cat: 'Emitter', name: 'Contact Plate', tag: 'PLATE', ins: ['in'], outs: [], gp: 5, params: {}, emitter: true },
-  vent: { cat: 'Emitter', name: 'Thrust Vent', tag: 'VENT', ins: ['in'], outs: [], gp: 90, params: {}, emitter: true },
+  vent: { cat: 'Emitter', name: 'Thrust Vent', tag: 'THRUST', ins: ['in'], outs: [], gp: 90, params: {}, emitter: true },
   shock: { cat: 'Emitter', name: 'Shock Plates', tag: 'SHOCK', ins: ['in'], outs: [], gp: 8, params: {}, emitter: true, hidden: true },
   knuckle: { cat: 'Emitter', name: 'Knuckle Plates', tag: 'KNUCK', ins: ['in'], outs: [], gp: 60, params: {}, emitter: true, hidden: true },
   inner: { cat: 'Emitter', name: 'Inner Emitter', tag: 'INNER', ins: ['in'], outs: [], gp: 20, emitter: true,
@@ -476,8 +476,8 @@ const COMP = {
   smallact: { cat: 'Emitter', name: 'Small Actuator', tag: 'S-ACT', ins: ['in'], outs: [], gp: 60, emitter: true,
     params: { part: P('Drives', 'select', 'fingers', [['fingers', 'Fingers'], ['visor', 'Visor and face plate'], ['vents', 'Vents and shutters'], ['latches', 'Latches and clasps']]) } },
   gripframe: { cat: 'Emitter', name: 'Exoskeleton Frame', tag: 'EXO', ins: ['in'], outs: [], gp: 600, emitter: true, params: {} },
-  display: { cat: 'Emitter', name: 'Display Crystal', tag: 'SHOW', ins: ['in'], outs: [], gp: 6, params: {}, emitter: true },
-  antenna: { cat: 'Emitter', name: 'Wave Antenna', tag: 'WAVE', ins: ['in', 'id'], outs: [], gp: 25, params: {}, emitter: true, draw: 1 },
+  display: { cat: 'Emitter', name: 'Display Crystal', tag: 'DISPLAY', ins: ['in'], outs: [], gp: 6, params: {}, emitter: true },
+  antenna: { cat: 'Emitter', name: 'Wave Antenna', tag: 'ANTENNA', ins: ['in', 'id'], outs: [], gp: 25, params: {}, emitter: true, draw: 1 },
   uplink: { cat: 'Emitter', name: 'Tower Uplink', tag: 'UPLINK', ins: ['in'], outs: [], gp: 15, params: {}, emitter: true, draw: 1 },
   mast: { cat: 'Emitter', name: 'Relay Mast', tag: 'MAST', ins: ['in'], outs: [], gp: 400, emitter: true, draw: 4,
     params: { reach: P('Broadcast reach', 'select', 'city', [['city', 'Whole city (~10 miles)'], ['district', 'District (~3 miles)']]),
@@ -989,6 +989,7 @@ const INFO = {
 };
 COMP.sigswitch.params.trigger = COMP.switch.params.trigger;
 COMP.smarttrig.params = COMP.switch.params;
+COMP.proto.test = true; COMP.pktsource.test = true;   // design-only parts: listed under Testing
 for (const k in COMP) { const t = INFO[k]; if (t) { COMP[k].desc = t.desc; COMP[k].short = t.short; COMP[k].pins = t.pins || {}; } else { COMP[k].desc = COMP[k].desc || ''; COMP[k].short = COMP[k].short || ''; COMP[k].pins = {}; } }
 
 for (const k in COMP) COMP[k].type = k;

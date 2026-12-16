@@ -14,7 +14,7 @@ button:hover{border-color:#4a525c}
 button.primary{background:#2b5f73;border-color:#3b7f98}
 button.fire{background:#164a57;border-color:#2a8ea6;color:#bff6ff;font-weight:600}
 button.danger{color:#ffb3ad}
-select,input[type=text],input[type=number],textarea{background:#0f1114;border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
+select,input[type=text],input[type=number],input[type=search],textarea{background:#0f1114;border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
 textarea{width:100%;resize:vertical}
 #app{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);height:100vh}
 header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -34,7 +34,8 @@ main{display:grid;grid-template-columns:200px 1fr 390px;min-height:0}
 .pitem b em{font-style:normal;color:#9aa3ab;letter-spacing:.04em}
 .bigsym{display:flex;justify-content:center;background:#0b3326;border:1px solid #1c5a44;border-radius:8px;padding:10px;margin:8px 0;color:#e8efe9}
 .pitem span{font-size:12.5px}
-#stage{position:relative;overflow:auto;background:#0a0c0f}
+#stage{position:relative;overflow:auto;background:#0a0c0f radial-gradient(circle,#1a1f26 1px,transparent 1.4px) 0 0/22px 22px;display:flex;flex-direction:column}
+#svg{margin:auto;flex:none}
 @media (pointer:coarse){#stage{touch-action:none}}
 #svg{display:block;touch-action:none;cursor:grab}
 #svg.panning,#svg.panning *{cursor:grabbing!important}
@@ -122,7 +123,34 @@ h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .livebox .lg{font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}
 #print{position:fixed;inset:0;z-index:100;background:#0b0d10;overflow:auto;padding:20px 24px}
 #share{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
-#share[hidden],#spells[hidden],#ghlib[hidden],#mats[hidden]{display:none}
+#share[hidden],#spells[hidden],#ghlib[hidden],#mats[hidden],#help[hidden]{display:none}
+#help{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#help .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(620px,100%);max-height:92vh;display:flex;flex-direction:column;gap:6px;overflow:auto}
+#help h2{margin:0;font-size:17px}#help h3{margin:10px 0 4px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass)}
+#help dl{display:grid;grid-template-columns:110px 1fr;gap:5px 12px;margin:0;font-size:13px}#help dt{color:var(--text);font-weight:600}#help dd{margin:0;color:var(--dim)}
+#help .srow{display:flex;align-items:center;gap:8px}#help dl.keys{grid-template-columns:140px 1fr}
+kbd{font:600 11px ui-monospace,Menlo,Consolas,monospace;background:#0b0c0e;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--text)}
+/* header menus */
+.menu{position:relative}
+.mpop{display:none;position:absolute;right:0;top:calc(100% + 5px);min-width:190px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 10px 28px rgba(0,0,0,.5);z-index:80;flex-direction:column}
+.menu.open .mpop{display:flex}.menu.open>.mbtn{border-color:var(--brass)}
+.mpop button{background:none;border:0;text-align:left;padding:7px 10px;border-radius:5px;white-space:nowrap}
+.mpop button:hover,.mpop button:focus-visible{background:var(--panel2)}
+.mpop button[hidden]{display:none}
+.mpop hr{border:0;border-top:1px solid var(--line);margin:4px 2px;width:auto}
+.mpop .mh{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding:8px 10px 2px}
+#mmore{display:none}
+#bhelp{width:28px;padding:5px 0;font-weight:700}
+#hint:empty{visibility:hidden}
+/* parts list */
+#psearch{width:100%;margin:2px 0 4px;background:#0f1114}
+.pcat{cursor:pointer;user-select:none}.pcat:hover{color:var(--text)}
+.pcat .chev{margin-left:auto;font-size:10px;transition:transform .15s}.pcat.shut .chev{transform:rotate(-90deg)}
+.pnone{color:var(--dim);font-size:12px;padding:8px 4px}
+/* test bench hint */
+.tbhint{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin-bottom:8px}
+.tbhint span{flex:1}.tbhint button{background:none;border:0;padding:0 4px;color:var(--dim)}
+.empty-msg{font:600 15px system-ui,sans-serif;fill:#9fd6c0;opacity:.7}.empty-sub{font:13px system-ui,sans-serif;fill:#7fae9c;opacity:.6}
 #mats{position:fixed;inset:0;z-index:120;background:rgba(5,7,9,.72);display:flex;align-items:center;justify-content:center;padding:16px}
 #mats .sbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
 #mats h2{margin:0;font-size:15px;color:var(--brass);letter-spacing:.08em;text-transform:uppercase}
@@ -247,6 +275,7 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   main{grid-template-columns:minmax(0,1fr)}
   #palette{display:flex;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
   .pcat{display:none}
+  #plist{display:contents}
   .pitem{flex:0 0 auto;border:1px solid var(--line);touch-action:pan-x;padding:7px 8px}
   .pitem span{display:none}
   #palette{scrollbar-width:auto;scrollbar-color:#6b7480 #1b1f24;padding-bottom:10px;overscroll-behavior-x:contain}
@@ -272,6 +301,18 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   #livebar select{max-width:82px}
   .tabs button{font-size:13px;padding:9px 4px}
   #side{font-size:13.5px}
+  #mfile,#mlib,.hact>#bshare{display:none}
+  #mmore{display:block;margin-left:auto}
+  #mmore .mpop{min-width:220px;max-height:75svh;overflow:auto}
+  .hact{overflow:visible}
+  #app{height:100vh;height:100svh;min-height:0}
+  main{grid-template-rows:auto minmax(0,1fr);min-height:0;padding-bottom:50px}
+  #stage{height:auto;min-height:0}
+  #side{position:fixed;left:0;right:0;bottom:0;height:50px;z-index:50;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.45);transition:height .22s ease;overflow:hidden}
+  #side.open{height:78svh;overflow:auto}
+  #side .tabs{padding-top:10px;touch-action:none}
+  #side .tabs::before{content:"";position:absolute;top:4px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:#4a525c}
+  #psearch{flex:0 0 110px;width:110px;margin:0;align-self:center;height:34px}
 }
 </style>
 </head>
@@ -280,20 +321,26 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
 <header>
   <h1>⚙ Implement Workbench</h1>
   <input id="bname" type="text" aria-label="Implement name">
-  <select id="libsel" aria-label="Library"></select>
+  <select id="libsel" aria-label="Open an implement"></select>
   <div class="hact">
-  <button id="bnew">New</button>
   <button id="bsave" class="primary">Save</button>
   <button id="bundo" title="Undo (Ctrl+Z)">↶ Undo</button>
   <span class="sp"></span>
-  <button id="bprint">Print view</button>
   <button id="blib" title="Sync your library with your private GitHub repository" hidden>Library</button>
-  <button id="bspells" title="Every spell a Spell Matrix can hold">Spells</button>
-  <button id="bmats" title="The materials sensors can recognise">Materials</button>
-  <button id="bexp">Export</button>
-  <button id="bimp">Import</button>
+  <div class="menu" id="mfile"><button class="mbtn" aria-haspopup="true">File ▾</button><div class="mpop" id="filepop" role="menu">
+    <button id="bnew" role="menuitem">New implement</button>
+    <button id="bimp" role="menuitem">Import…</button>
+    <button id="bexp" role="menuitem">Export</button>
+    <button id="bprint" role="menuitem">Print view</button>
+    <hr>
+    <button id="bdel" class="danger" role="menuitem" title="Delete from My implements">Delete implement</button>
+  </div></div>
+  <div class="menu" id="mlib"><button class="mbtn" aria-haspopup="true">Library ▾</button><div class="mpop" id="libpop" role="menu">
+    <button id="bspells" role="menuitem" title="Every spell a Spell Matrix can hold">Spells</button>
+    <button id="bmats" role="menuitem" title="The materials sensors can recognise">Materials</button>
+  </div></div>
   <button id="bshare" class="fire" title="Download a copy of this workbench, with the implements you pick, to give to other people">Share</button>
-  <button id="bdel" class="danger" title="Delete from My implements">Delete</button>
+  <div class="menu" id="mmore"><button class="mbtn" aria-haspopup="true" aria-label="Menu">☰</button><div class="mpop" id="morepop" role="menu"></div></div>
   </div>
   <input id="fimp" type="file" accept=".json,application/json" hidden>
 </header>
@@ -301,8 +348,8 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   <nav id="palette" aria-label="Components"></nav>
   <section id="stage">
     <div id="stagebar">
-      <span id="hint">Drag a part onto the board, or tap it then tap the board.</span>
-      <button id="bmode" title="Switch between viewing (taps select, drags scroll) and editing (drag to move and wire)"></button><span id="livebar"><button id="lrun" class="fire" title="Run the mana clock">▶ Live</button><button id="lround" title="Run one 6-second round, then pause (track the implement turn by turn)">⏭ +1 round</button><select id="lspeed" title="Simulation speed"><option value="1">1×</option><option value="6">1 round/s</option><option value="10">10×</option><option value="60" selected>1 min/s</option><option value="600">10 min/s</option><option value="3600">1 h/s</option></select><span id="lclock" class="mono"></span><button id="lreset" title="Reset the live run" style="display:none">↺</button></span><button id="vclr" title="Clear the test highlight" style="display:none">✕ Clear test</button><button id="btidy" title="Lay the parts out in flow order and re-route every wire (undoable)">Tidy up</button><button id="zout" title="Zoom out">−</button><button id="zin" title="Zoom in">+</button><button id="zfit">Fit</button>
+      <span id="hint"></span>
+      <button id="bmode" title="Switch between viewing (taps select, drags scroll) and editing (drag to move and wire)"></button><span id="livebar"><button id="lrun" class="fire" title="Run the mana clock">▶ Live</button><button id="lround" title="Run one 6-second round, then pause (track the implement turn by turn)">⏭ +1 round</button><select id="lspeed" title="Simulation speed"><option value="1">1×</option><option value="6">1 round/s</option><option value="10">10×</option><option value="60" selected>1 min/s</option><option value="600">10 min/s</option><option value="3600">1 h/s</option></select><span id="lclock" class="mono"></span><button id="lreset" title="Reset the live run" style="display:none">↺</button></span><button id="vclr" title="Clear the test highlight" style="display:none">✕ Clear test</button><button id="btidy" title="Lay the parts out in flow order and re-route every wire (undoable)">Tidy up</button><button id="zout" title="Zoom out">−</button><button id="zin" title="Zoom in">+</button><button id="zfit">Fit</button><button id="bhelp" title="How to use the board, and keyboard shortcuts" aria-label="Help">?</button>
     </div>
     <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
   </section>
@@ -318,6 +365,39 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
   <p class="small muted">The materials sensors can recognise. Each has a fixed ID that travels in sensor packets, so Packet Filters and calibrated sensors keep working if you rename it.</p>
   <div class="srow"><input id="matq" type="search" placeholder="Search materials" aria-label="Search materials" class="sp" style="background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:inherit;font:inherit"></div>
   <div id="matlist"></div>
+</div></div>
+<div id="help" class="dlgwrap" hidden><div class="sbox">
+  <div class="srow"><h2>Using the board</h2><span class="sp"></span><button id="helpclose">Done</button></div>
+  <div class="hgrid">
+    <h3>Building</h3>
+    <dl>
+      <dt>Add a part</dt><dd>Drag it from the parts list onto the board, or click it, then click the board.</dd>
+      <dt>Wire</dt><dd>Drag from a pin to another pin or part. Click empty board while wiring to add bends.</dd>
+      <dt>Select</dt><dd>Click a part. Drag empty board to box-select; Shift adds to the selection.</dd>
+      <dt>Move</dt><dd>Drag a part, or nudge the selection with the arrow keys.</dd>
+      <dt>Settings</dt><dd>The Part tab shows the selected part's description, pins and settings.</dd>
+    </dl>
+    <h3>Moving around</h3>
+    <dl>
+      <dt>Pan</dt><dd>Right-drag, or hold Space and drag. On touch, swipe empty board.</dd>
+      <dt>Zoom</dt><dd>Ctrl + scroll, the − / + buttons, or pinch. Fit shows the whole board.</dd>
+    </dl>
+    <h3>Testing</h3>
+    <dl>
+      <dt>Fire</dt><dd>On the Test bench, Fire a function to watch mana run through the board: cyan is powered, red has failed, amber is waiting.</dd>
+      <dt>Step through</dt><dd>Walk a function one part at a time (← / → keys).</dd>
+      <dt>Live</dt><dd>Runs the mana clock so storage fills, heat builds and cells decay over time.</dd>
+    </dl>
+    <h3>Keyboard</h3>
+    <dl class="keys">
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>Duplicate selection</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>A</kbd></dt><dd>Select all parts</dd>
+      <dt><kbd>Delete</kbd></dt><dd>Delete selection</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Cancel placing or wiring</dd>
+      <dt><kbd>?</kbd></dt><dd>This help</dd>
+    </dl>
+  </div>
 </div></div>
 <div id="ghlib" hidden><div class="sbox" id="ghbox"></div></div>
 <div id="share" hidden><div class="sbox">
@@ -413,14 +493,21 @@ document.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;
   TIP.timer=setTimeout(()=>{if(TIP.key!==tg.key)return;const t=$('#tip');try{t.innerHTML=tipHTML(tg.type,tg.c&&comp(tg.c.id))}catch(err){return}t.style.display='block';placeTip(x,y)},350)},{passive:true});
 for(const ev of ['pointerdown','wheel','keydown','scroll'])document.addEventListener(ev,hideTip,{passive:true,capture:true});
 document.addEventListener('pointerleave',hideTip);
+const PALC=new Set((()=>{try{return JSON.parse(localStorage.getItem('iw.palc')||'[]')}catch(e){return []}})());
 function renderPalette(){
-  const p=$('#palette');let h='';
-  for(const cat of IW.CATS){
-    h+=`<div class="pcat"><i style="background:${IW.CAT_COLOR[cat]}"></i>${cat}</div>`;
-    for(const k in IW.COMP){const d=IW.COMP[k];if(d.cat!==cat||d.hidden)continue;
-      h+=`<div class="pitem${S.armed===k?' armed':''}" data-type="${k}"><b style="border-color:${IW.CAT_COLOR[cat]}">${IW_SYM(k,34,20)}<em>${d.tag}</em></b><span>${esc(d.name)}</span></div>`;}
+  const p=$('#palette');if(!$('#psearch')){p.innerHTML='<input id="psearch" type="search" placeholder="Search parts" aria-label="Search parts"><div id="plist"></div>';
+    $('#psearch').addEventListener('input',renderPalette);$('#psearch').addEventListener('keydown',e=>{if(e.key==='Escape'){e.target.value='';renderPalette();e.target.blur()}});
+    $('#plist').addEventListener('click',e=>{const h=e.target.closest('.pcat');if(!h||$('#psearch').value.trim())return;const c=h.dataset.cat;PALC.has(c)?PALC.delete(c):PALC.add(c);try{localStorage.setItem('iw.palc',JSON.stringify([...PALC]))}catch(_){}renderPalette()})}
+  const q=$('#psearch').value.trim().toLowerCase();const hit=d=>!q||(d.name+' '+d.tag+' '+d.cat+' '+(d.short||'')).toLowerCase().includes(q);
+  const groups=IW.CATS.map(cat=>[cat,IW.CAT_COLOR[cat],Object.keys(IW.COMP).filter(k=>{const d=IW.COMP[k];return d.cat===cat&&!d.hidden&&!d.test})]);
+  groups.push(['Testing','#6b7480',Object.keys(IW.COMP).filter(k=>IW.COMP[k].test&&!IW.COMP[k].hidden)]);
+  let h='';
+  for(const [cat,col,ks] of groups){const list=ks.filter(k=>hit(IW.COMP[k]));if(!list.length)continue;const shut=!q&&PALC.has(cat);
+    h+=`<div class="pcat${shut?' shut':''}" data-cat="${cat}" role="button" aria-expanded="${!shut}"><i style="background:${col}"></i>${cat}<span class="chev">▾</span></div>`;
+    if(!shut)for(const k of list){const d=IW.COMP[k];
+      h+=`<div class="pitem${S.armed===k?' armed':''}" data-type="${k}"><b style="border-color:${col}">${IW_SYM(k,34,20)}<em>${d.tag}</em></b><span>${esc(d.name)}</span></div>`;}
   }
-  p.innerHTML=h;
+  $('#plist').innerHTML=h||`<div class="pnone">No parts match “${esc(q)}”.</div>`;
 }
 let pdrag=null;
 $('#palette').addEventListener('pointerdown',e=>{const it=e.target.closest('.pitem');if(!it)return;if(S.viewMode){flashHint('View mode: switch to Edit to add parts.');return}if(e.pointerType!=='touch')e.preventDefault();pdrag={type:it.dataset.type,x:e.clientX,y:e.clientY,moved:false,touch:e.pointerType==='touch'};});
@@ -565,6 +652,7 @@ function renderBoard(){try{SIGW=new Set(IW.signalWires(S.board,library()))}catch
   el('rect',{x:-14,y:-14,width:W+28,height:H+28,rx:18,fill:'#0b3326',stroke:'#1c5a44','stroke-width':2},svg);
   el('rect',{x:-6,y:-6,width:W+12,height:H+12,rx:12,fill:'url(#dots)'},svg);
   for(const [hx,hy] of [[0,0],[W,0],[0,H],[W,H]]){el('circle',{cx:hx,cy:hy,r:7,fill:'#0a0c0f',stroke:'#c9a24e','stroke-width':3},svg)}
+  if(!S.board.comps.length){const m=el('text',{x:Math.min(W/2,520),y:H/2-6,'text-anchor':'middle',class:'empty-msg'},svg);m.textContent='Drag a part here to start';const m2=el('text',{x:Math.min(W/2,520),y:H/2+16,'text-anchor':'middle',class:'empty-sub'},svg);m2.textContent='Pick one from the parts list on the left, or open an implement from the library.'}
   const t=el('text',{x:16,y:H-8,class:'silk'},svg);t.textContent=(S.board.name||'IMPLEMENT').toUpperCase()+'  ·  REV '+(S.undo.length+1);
   const LF=S.liveFire&&S.liveFire.until>Date.now()?S.liveFire:null;
   const run=LF?LF.run:S.view!=null&&S.an&&S.an.fns[S.view]?S.an.fns[S.view].run:null;
@@ -778,6 +866,8 @@ document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLower
   else if(e.key==='d'&&(e.ctrlKey||e.metaKey)){e.preventDefault();dupSel()}
   else if(S.debug&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();stopPlay();step(e.key==='ArrowRight'?1:-1)}
   else if(!S.debug&&selIds().length&&e.key.startsWith('Arrow')){e.preventDefault();nudge(e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0)}
+  else if(e.key==='?'){e.preventDefault();openHelp()}
+  else if(e.key==='Escape'&&!$('#help').hidden){$('#help').hidden=true}
   else if(e.key==='Escape'){S.armed=null;S.pend=null;S.pendPts=[];S.sel=null;S.group=[];renderPalette();renderBoard();renderSide();hint()}});
 function nudge(dx,dy){const ids=selIds(),cs=ids.map(comp);
   if(cs.some(c=>c.x+dx<0||c.x+dx>BW-cw(c)||c.y+dy<0||c.y+dy>BH-ch(c)))return;commit();
@@ -796,12 +886,11 @@ function dupSel(){const ids=selIds();if(!ids.length)return;const cs=ids.map(comp
 function hint(){const h=$('#hint');if(S.errUntil&&Date.now()<S.errUntil)return;
   if(S.armed){h.textContent=`Placing ${IW.COMP[S.armed].name}: tap the board where it should go (Esc to cancel).`;h.className='on'}
   else if(S.pend){h.textContent=`Wiring from the "${S.pend.port}" pin: tap the board to place bends (${(S.pendPts||[]).length} so far), then tap a ${S.pend.side==='out'?'input (left)':'output (right)'} pin to finish. Esc cancels.`;h.className='on'}
-  else if(S.viewMode){h.textContent='View mode: tap a part to see it, drag anywhere to scroll, pinch to zoom, press ▶ on a trigger to fire it. Tap ✎ Edit to change the board.';h.className=''}
-  else if(window.matchMedia&&matchMedia('(pointer:coarse)').matches){h.textContent='Drag a pin onto another pin or part to wire it. Tap a part to pick it, drag it to move it; pinch to zoom, swipe empty board to scroll. Tap the SP bubble on a Manual Intake to set it.';h.className=''}
-  else{h.textContent='Drag a pin onto another pin or part to wire it. Drag empty board to box-select (Shift adds); Shift-click picks parts. Right-drag or Space-drag pans; Ctrl + scroll zooms.';h.className=''}}
+  else if(S.viewMode){h.textContent='View mode: tap ✎ Edit to change the board.';h.className=''}
+  else{h.textContent='';h.className=''}}
 
 // ---------------------------------------------------------------- side panel
-function showTab(t){S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+function showTab(t){S.tab=t;if(t==='part'&&S.viewMode&&S.sel&&matchMedia('(max-width:600px)').matches)$('#side').classList.add('open');document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 function renderSide(){renderTest();renderPart()}
@@ -864,7 +953,7 @@ function resHTML(r){
 function renderTest(){const sd=$('#side'),keepY=sd?sd.scrollTop:0;renderTest0();if(sd&&sd.scrollTop!==keepY)sd.scrollTop=keepY}
 function renderTest0(){
   const an=S.an,p=$('#p-test');if(!an){p.innerHTML='';return}
-  let h=`<div id="dbgslot"></div><div id="liveslot"></div><div class="muted small">Press a function's <b>Fire</b> to watch mana run through the board. Parts glow cyan when powered, red when they fail, and amber while waiting.</div>`;
+  let h=`<div id="dbgslot"></div><div id="liveslot"></div>${store.get('iw.tbhint')?'':'<div class="tbhint"><span>Press <b>Fire</b> on a function to watch mana run through the board.</span><button id="tbhx" title="Hide this tip" aria-label="Hide this tip">✕</button></div>'}`;
   h+=ctxControls();
   if(an.running&&an.running.items.length){const R=an.running;
     h+=`<h3>Running cost</h3><div class="livebox"><div><b style="font-size:16px;color:#bff6ff">${IW.fmt(R.total)} mana/s</b> <span class="muted small">(${IW.fmt(R.total)} SP a minute) while everything is on</span></div>`+
@@ -1240,8 +1329,8 @@ function guide(){return`<h2>How implements work</h2><div class="small">
 // ---------------------------------------------------------------- library
 function renderLib(){const s=$('#libsel');
   if(WEB){const opt=(b,i)=>`<option value="s${i}">${esc(b.name)}</option>`;const idx=saved.map((b,i)=>[b,i]).sort((a,b)=>String(a[0].name).localeCompare(String(b[0].name)));const pre=idx.filter(([b])=>b.preset),mine=idx.filter(([b])=>!b.preset);
-    s.innerHTML=`<option value="">Open…</option>`+(pre.length?`<optgroup label="Presets">${pre.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(mine.length?`<optgroup label="My implements">${mine.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(!saved.length?`<option value="" disabled>${GH.cfg?'Your library is empty':'Connect your library to see presets'}</option>`:'');s.value='';$('#bname').value=S.board.name||'';return}
-  s.innerHTML=`<option value="">Open…</option><optgroup label="${PACK?'Implements':'Examples'}">${EX.map((b,i)=>`<option value="e${i}">${esc(b.name)}</option>`).join('')}</optgroup>`+
+    s.innerHTML=`<option value="">Open implement… (${saved.length})</option>`+(pre.length?`<optgroup label="Presets">${pre.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(mine.length?`<optgroup label="My implements">${mine.map(([b,i])=>opt(b,i)).join('')}</optgroup>`:'')+(!saved.length?`<option value="" disabled>${GH.cfg?'Your library is empty':'Connect your library to see presets'}</option>`:'');s.value='';$('#bname').value=S.board.name||'';return}
+  s.innerHTML=`<option value="">Open implement… (${EX.length+saved.length})</option><optgroup label="${PACK?'Implements':'Examples'}">${EX.map((b,i)=>`<option value="e${i}">${esc(b.name)}</option>`).join('')}</optgroup>`+
    (saved.length?`<optgroup label="My implements">${saved.map((b,i)=>`<option value="s${i}">${esc(b.name)}</option>`).join('')}</optgroup>`:'');
   s.value='';$('#bname').value=S.board.name||'';}
 $('#libsel').onchange=e=>{const v=e.target.value;if(!v)return;if(v[0]==='e')load(EX[+v.slice(1)],'example');else load(saved[+v.slice(1)],'saved')};
@@ -1293,7 +1382,7 @@ $('#zin').onclick=()=>setZoom(S.zoom*1.2);$('#zout').onclick=()=>setZoom(S.zoom/
     const p=P;P=null;const svg=svgEl();svg.style.transform='';svg.style.willChange='';const s=st(),r=s.getBoundingClientRect(),m=mid(p.t);
     setZoom(Math.max(.35,Math.min(2.5,p.z0*dist(p.t)/p.d0)));s.scrollLeft=p.ox/p.z0*S.zoom-(m.x-r.left);s.scrollTop=p.oy/p.z0*S.zoom-(m.y-r.top);drag=null};
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true)})();
-function fit(){const st=$('#stage');const bs=S.board.comps.length?S.board.comps:[{x:0,y:0}];
+function fit(){const st=$('#stage');const bs=S.board.comps.length?S.board.comps:[{x:0,y:0},{x:BW-CW-3,y:BH-CH-3,type:'proto'}];
   const maxX=Math.max(...bs.map(c=>c.x+cw(c)))+3,maxY=Math.max(...bs.map(c=>c.y+ch(c)))+3;
   const z=Math.min((st.clientWidth-10)/((maxX)*G+40),(st.clientHeight-50)/((maxY)*G+40));const lo=window.innerWidth<600?.35:window.innerWidth<900?.5:.72;setZoom(isFinite(z)&&z>0?Math.max(lo,Math.min(1.25,z)):1);st.scrollTo(0,0)}
 
@@ -1574,8 +1663,36 @@ if(PACK){document.title=TITLE;$('header h1').textContent='⚙ '+TITLE}
 if(WEB)ghBoot();
 {const touch=window.matchMedia&&matchMedia('(pointer:coarse)').matches;const sv=store.get('iw.viewMode',null);S.viewMode=touch?(sv==null?true:!!sv):false;$('#bmode').onclick=()=>setViewMode(!S.viewMode);setViewMode(S.viewMode)}
 hint();
+// ---------------------------------------------------------------- header menus, help, phone sheet
+(function(){
+  const menus=[...document.querySelectorAll('header .menu')];const closeAll=x=>menus.forEach(m=>{if(m!==x)m.classList.remove('open')});
+  for(const m of menus){m.querySelector('.mbtn').addEventListener('click',e=>{e.stopPropagation();const o=!m.classList.contains('open');closeAll();m.classList.toggle('open',o)});
+    m.querySelector('.mpop').addEventListener('click',e=>{if(e.target.closest('button'))m.classList.remove('open')})}
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('header .menu'))closeAll()},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+  // phone: everything except Save and Undo lives in one ☰ menu
+  const more=$('#morepop'),homes=[[$('#filepop'),'File'],[$('#libpop'),'Library']],share=$('#bshare'),shareHome=share.parentNode,shareNext=$('#mmore');let moved=null;
+  const mh=t=>{const d=document.createElement('div');d.className='mh';d.textContent=t;return d};
+  function place(){const phone=matchMedia('(max-width:600px)').matches;
+    if(phone&&!moved){moved=homes.map(([pop,t])=>{const kids=[...pop.childNodes];more.append(mh(t),...kids);return [pop,kids]});more.append(mh('Share'),share);share.classList.remove('fire')}
+    else if(!phone&&moved){for(const [pop,kids] of moved)pop.append(...kids);more.innerHTML='';shareHome.insertBefore(share,shareNext);share.classList.add('fire');moved=null}}
+  place();matchMedia('(max-width:600px)').addEventListener('change',place);
+  // help
+  window.openHelp=()=>{$('#help').hidden=false;$('#helpclose').focus()};
+  $('#bhelp').onclick=openHelp;$('#helpclose').onclick=()=>{$('#help').hidden=true};
+  $('#help').addEventListener('click',e=>{if(e.target.id==='help')$('#help').hidden=true});
+  // test bench tip
+  $('#side').addEventListener('click',e=>{if(e.target.closest('#tbhx')){store.set('iw.tbhint','1');const t=e.target.closest('.tbhint');if(t)t.remove()}});
+  // phone: the side panel is a sheet; tap a tab or swipe the bar to open or close it
+  const side=$('#side'),tabs=side.querySelector('.tabs');let sy=null;
+  const phone=()=>matchMedia('(max-width:600px)').matches;
+  tabs.addEventListener('click',e=>{if(!phone())return;const b=e.target.closest('button');if(!side.classList.contains('open'))side.classList.add('open');else if(b&&b.classList.contains('on')&&S.tab===b.dataset.tab&&sy===null)side.classList.remove('open')},true);
+  tabs.addEventListener('pointerdown',e=>{if(phone())sy=e.clientY});
+  window.addEventListener('pointerup',e=>{if(sy==null)return;const dy=e.clientY-sy;if(dy<-30)side.classList.add('open');else if(dy>30)side.classList.remove('open');setTimeout(()=>sy=null,0)});
+})();
 window.__S=S;
 })();
+
 </script>
 </body>
 </html>
