@@ -451,7 +451,11 @@ svg .comp.dbg .silkg{color:#ffe08a;filter:drop-shadow(0 0 5px rgba(255,210,122,.
 <script>
 (function(){
 'use strict';
-const G=20, BW=92, BH=42, CW=5, CH=3;
+const G=20, CW=5, CH=3, BW0=92, BH0=42, BMAX=200, BGROW=8;
+// the board grows with what is on it: always at least its usual size, plus room to keep building past the furthest part
+let BW=BW0, BH=BH0;
+function sizeBoard(b){let mx=0,my=0;for(const c of (b&&b.comps)||[]){mx=Math.max(mx,c.x+cw(c));my=Math.max(my,c.y+ch(c))}
+  BW=Math.min(BMAX,Math.max(BW0,Math.ceil(mx)+BGROW));BH=Math.min(BMAX,Math.max(BH0,Math.ceil(my)+BGROW))}
 // part footprint in grid units: Module Chips are double size
 const bigJct=c=>!!(c&&c.type==='cjunction'&&c.params&&IW.pinsOf(c).ins.length>3);
 const cw=c=>c&&c.type==='module'?10:CW, ch=c=>c&&c.type==='module'?6:bigJct(c)?5:CH;
@@ -671,7 +675,7 @@ function liveRefresh(){const L0=S.live;const LF=S.liveFire&&S.liveFire.until>Dat
 let SIGW=new Set();
 function renderBoard(){try{SIGW=new Set(IW.signalWires(S.board,library()))}catch(e){SIGW=new Set()}
   const svg=$('#svg');svg.innerHTML='';
-  const W=BW*G,H=BH*G;svg.setAttribute('viewBox',`-20 -20 ${W+40} ${H+40}`);svg.setAttribute('width',(W+40)*S.zoom);svg.setAttribute('height',(H+40)*S.zoom);
+  sizeBoard(S.board);const W=BW*G,H=BH*G;svg.setAttribute('viewBox',`-20 -20 ${W+40} ${H+40}`);svg.setAttribute('width',(W+40)*S.zoom);svg.setAttribute('height',(H+40)*S.zoom);
   const defs=el('defs',{},svg);
   defs.innerHTML=`<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   <pattern id="dots" width="${G}" height="${G}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1" fill="#2f6b55"/></pattern>`;
@@ -1256,10 +1260,10 @@ function tidyPlace(L,gx,gy){
   // shelf-pack the blocks: big circuits one under another, small loose bits side by side
   const pos={};let x=2,y=2,shelf=0,maxX=0;
   for(const b of L.blocks){const X=[],Y=[];let w=0,h=0;b.colW.forEach((cw0,n)=>{X[n]=w;w+=cw0+(n<b.colW.length-1?gx:0)});b.rowH.forEach((rh,n)=>{Y[n]=h;h+=rh+(n<b.rowH.length-1?gy:0)});
-    if(x>2&&x+w>BW-1){x=2;y+=shelf+gy+1;shelf=0}
+    if(x>2&&x+w>BW0-1){x=2;y+=shelf+gy+1;shelf=0}
     for(const i of b.mem){const c=L.byId[i];pos[i]=[Math.round(x+X[b.col[i]]+(b.colW[b.col[i]]-cw(c))/2),Math.round(y+Y[b.row[i]])]}
     x+=w+gx+1;shelf=Math.max(shelf,h);maxX=Math.max(maxX,x-gx-1)}
-  return maxX<=BW-1&&y+shelf<=BH-1?pos:null}
+  return maxX<=BMAX-1&&y+shelf<=BMAX-1?pos:null}
 function tidy(){
   const comps=S.board.comps;if(!comps.length)return;
   let L;try{L=tidyLayout(comps,S.board.wires)}catch(e){console.error(e);L=null}
@@ -1830,7 +1834,7 @@ function renderOther(){if(!S.link)return;const a=$('#svg'),b=$('#svg2');if(!a||!
   try{S.board=S.link.board;S.live=S.link.K?S.link.K.sides[1]:null;S.liveFire=S.link.fire2&&S.link.fire2.until>Date.now()?S.link.fire2:null;S.view=null;S.debug=null;S.sel=null;S.group=[];S.pend=null;S.pendPts=[];S.armed=null;S.firing=null;S.undo=[];
     try{S.an=IW.analyse(S.board,{},library())}catch(e){S.an=null}renderBoard()}
   catch(err){console.error(err)}
-  finally{Object.assign(S,keep);rubber=rb;b.id='svg2';a.id='svg'}}
+  finally{Object.assign(S,keep);rubber=rb;b.id='svg2';a.id='svg';sizeBoard(S.board)}}
 function waveTxt(k){const who=k.sender?`${esc(k.sender.name)} <span class="muted mono">${esc(k.sender.id)}</span>`:'unknown';
   return `${k.type}${k.spell?' ('+esc(k.spell)+')':''} from ${who}${k.recipientId?` → <span class="mono">${esc(k.recipientId)}</span>`:k.type==='beacon'?'':' → no recipient'}`}
 function renderLinkPanel(){const slot=$('#linkslot');if(!slot)return;if(!S.link){slot.innerHTML='';return}
