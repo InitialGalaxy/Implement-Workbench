@@ -273,7 +273,7 @@ const RECIPIENTS = {
   remote: 'Another city with a tower',
   unknown: 'Unknown signature',
 };
-const INTYPES = { call: 'A call', parcel: 'A parcel' };
+const INTYPES = { call: 'A call', parcel: 'A parcel', reply: 'A tower reply (lookup answer)' };
 const INTO = { me: 'This holder\'s ID', other: 'Someone else\'s ID' };
 const TARGETS = { zero: 'Unconscious at 0 HP', awake: 'Conscious, wounded', dead: 'Dead' };
 const SIZE_NAMES = ['letter', 'small parcel (≤5 lb)', 'crate (≤50 lb)'];
@@ -289,7 +289,7 @@ const coreEl = [['none', 'Plain core (no element)'], ['life', 'White slime core 
 // which pins accept logic signals (true = every pin)
 // every input pin takes one wire, except on logic parts, whose gate inputs may gather several lines
 function singlePin(c) { return !!(c && COMP[c.type] && COMP[c.type].cat !== 'Logic'); }
-const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, tlock: ['target'], delay: true, counter: true, sequencer: true, smarttrig: true };
+const LOGIC_PINS = { and: true, or: true, xor: true, nand: true, nor: true, not: true, enable: true, diode: true, merger: true, finger: true, switch: true, sigswitch: true, relay: ['on', 'off'], latch: ['release'], modout: true, tlock: ['target'], database: ['lookup', 'learn'], encoder: ['id', 'to'], delay: true, counter: true, sequencer: true, smarttrig: true };
 const CHARGE_RULES = [['all', 'Every charge that reaches it'], ['exact', 'Exactly the set number'], ['upto', 'Up to the set number (wielder chooses)']];
 const STATS = [['str', 'Strength', true], ['dex', 'Dexterity', true], ['con', 'Constitution', true], ['int', 'Intelligence', false], ['wis', 'Wisdom', false], ['cha', 'Charisma', false]];
 const STAT_NAME = Object.fromEntries(STATS.map(([k, n]) => [k, n])), STAT_PHYS = Object.fromEntries(STATS.map(([k, , ph]) => [k, ph]));
@@ -422,8 +422,10 @@ const COMP = {
   idrune: { cat: 'Network', name: 'Identity Rune', tag: 'ID', ins: ['in'], outs: ['data'], gp: 10,
     params: { name: P('Name', 'text', 'Adventurer'), race: P('Race', 'text', 'Human'), age: P('Age', 'text', '24'),
       sig: P('Magical signature', 'text', 'green ember, low hum') } },
-  encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id'], outs: ['out'], gp: 12, params: {}, draw: 1 },
+  encoder: { cat: 'Network', name: 'Packet Encoder', tag: 'ENC', ins: ['in', 'id', 'to'], outs: ['out'], gp: 12, params: {}, draw: 1 },
   router: { cat: 'Network', name: 'Fallback Router', tag: 'ROUTE', ins: ['in'], outs: ['local', 'fallback'], gp: 10, params: {} },
+  database: { cat: 'Network', name: 'Database', tag: 'DB', ins: ['in', 'lookup', 'learn'], outs: ['picked', 'known', 'unknown'], gp: 20,
+    params: { kind: P('Holds', 'select', 'contacts', [['contacts', 'Contacts (transponder IDs)'], ['materials', 'Materials'], ['other', 'Other records']]), entries: P('Entries', 'list', []) } },
   pktprobe: { cat: 'Network', name: 'Packet Probe', tag: 'PROBE', ins: ['in'], outs: ['out'], gp: 5, params: {} },
   pktfilter: { cat: 'Network', name: 'Packet Filter', tag: 'FILTER', ins: ['in'], outs: ['pass', 'other'], gp: 12,
     params: { field: P('Checks', 'select', 'from', [['from', 'Who it is from'], ['to', 'Who it is to'], ['type', 'Type (call, parcel or package)'], ['material', 'Material found (name or ID)'], ['state', 'State (solid, liquid, gas)'], ['kind', 'Object or creature'], ['size', 'Size'], ['sight', 'Found by sight (yes/no)'], ['spell', 'Found by spell (yes/no)']]), value: P('Passes when it is', 'text', 'Saahan') } },
@@ -476,6 +478,11 @@ const COMP = {
 // Component text: a one-line summary (hover preview), the full description (Part tab) and what each pin does.
 // Kept separate from the logic so the wording can be edited in one place.
 const INFO = {
+  database: {
+    short: 'Holds records by ID: contacts, materials or anything else.',
+    desc: 'A stored table of records, each an ID with a name. Devices only ever pass IDs around; a Database is how an implement knows what an ID means. Power its in pin and any function running through it gets a pick list on the Test bench, so the wielder chooses an entry (such as a contact to call) and its ID leaves through picked. A packet on the lookup pin (a sensor find, for example) leaves through known with the name added if the ID is in the table, or through unknown if not, ready to ask a tower. A tower reply on the learn pin adds the entry and sends the named packet out of known. Entries are edited in its settings; ones learned during a live run last until the run is reset.',
+    pins: { in: 'Power to pick an entry.', lookup: 'A packet with an ID to look up.', learn: 'A tower reply to learn from.', picked: 'The picked entry, as a packet.', known: 'Packets whose ID it knows, with the name added.', unknown: 'Packets whose ID it does not know.' },
+  },
   drune: {
     short: 'Turns mana or charges into raw damage of one type.',
     desc: 'Releases the mana that reaches it as damage of the type you set, with no Spell Matrix: 1d6 for each full SP, or 1d6 for each stored charge (charges add damage one die at a time; they do not double it like the draconic system runes). Through a Focus Tip or barrel it is a ranged spell attack; through a Contact Plate a melee spell attack or extra damage on a hit; through an area emitter a Dexterity save for half. Bludgeoning, piercing and slashing need something physical to carry them at range: a projectile spell before the rune, or release by touch. It takes plain mana only; attuned mana goes to the system runes.',
@@ -835,8 +842,8 @@ const INFO = {
   },
   encoder: {
     short: 'Packs a payload and sender into an addressed package.',
-    desc: 'Packs the payload, the sender\'s ID and the recipient\'s signature into one addressed package. Costs 1 SP.',
-    pins: { in: 'The payload.', id: 'The sender\'s identity, from an Identity Rune.', out: 'The addressed package.' },
+    desc: 'Packs the payload, the sender\'s ID and the recipient into one addressed package. The recipient comes from a Database of contacts on its to pin (the contact the wielder picks); with nothing on that pin it uses the Recipient set under Situation. Costs 1 SP.',
+    pins: { in: 'The payload.', id: 'The sender\'s identity, from an Identity Rune.', to: 'The recipient, picked from a Database of contacts.', out: 'The addressed package.' },
   },
   router: {
     short: 'Sends a package locally, or to a fallback route.',
@@ -1088,6 +1095,7 @@ function cleanParam(spec, v) {
     return spec.def; }
   if (spec.type === 'number') { const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v); if (!isFinite(n)) return spec.def; return Math.max(spec.min != null ? spec.min : 0, Math.min(spec.max != null ? spec.max : 1e6, n)); }
   if (spec.type === 'board') return v == null || typeof v === 'object' ? '' : String(v).slice(0, 200);
+  if (spec.type === 'list') { const out = [], seen = new Set(); for (const e of Array.isArray(v) ? v : []) { if (!e || typeof e !== 'object') continue; const id = String(e.id || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40), name = String(e.name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60); if (!id || seen.has(id)) continue; seen.add(id); out.push({ id, name: name || id, notes: String(e.notes || '').slice(0, 200) }); if (out.length >= 200) break; } return out; }
   return v == null || typeof v === 'object' ? spec.def : String(v).slice(0, 200);
 }
 function cleanParams(type, params) { const ps = (COMP[type] && COMP[type].params) || {}, o = {}, src = params && typeof params === 'object' ? params : {}; for (const k in ps) o[k] = k in src ? cleanParam(ps[k], src[k]) : ps[k].def; return o; }
@@ -1121,7 +1129,7 @@ function cleanCtx(ctx) {
   const oneOf = (k, list) => { if (!list.includes(c[k])) c[k] = d[k]; };
   c.bonded = c.bonded !== false && c.bonded !== 'false' && c.bonded !== 0;
   oneOf('recipient', ['local', 'city', 'remote', 'unknown']); if (!ITEMS[c.item]) c.item = d.item;
-  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel']); oneOf('inTo', ['me', 'other']);
+  oneOf('target', ['zero', 'awake', 'dead']); oneOf('inType', ['call', 'parcel', 'reply']); oneOf('inTo', ['me', 'other']);
   if (c.held != null && c.held !== 'off') c.held = 'held'; if (c.relay != null && c.relay !== 'off') c.relay = 'on';
   c.damaged = !!c.damaged && c.damaged !== 'false';
   { const f = {}; if (c.fingers && typeof c.fingers === 'object') for (const k in c.fingers) if (c.fingers[k] === true || c.fingers[k] === 1 || c.fingers[k] === 'true') f[String(k).slice(0, 40)] = true; c.fingers = f; }
@@ -1155,7 +1163,7 @@ function lockCheck(x, range) {
 function senseDesc(x) {
   if (!x) return 'nothing';
   if (!x.mat) return x.bySpell ? `what ${x.spell} found` : 'an unknown target';
-  const m = matName(x.mat).toLowerCase();
+  const m = x.name ? x.name.toLowerCase() : `unidentified (${x.mat})`;
   return (x.kind === 'creature' ? `a creature carrying ${m}` : `${/^[aeiou]/.test(m) ? 'an' : 'a'} ${m} object`) + ` (${x.size}, ${x.dist} ft away)`;
 }
 // what a packet holds, as label/value pairs for the trace and wire tags
@@ -1163,8 +1171,11 @@ function packetFields(d) {
   if (!d) return [];
   const f = [];
   if (d.incoming) { f.push(['Type', d.incoming.type === 'parcel' ? 'Parcel' : 'Call'], ['From', d.incoming.from || '?'], ['To', d.incoming.toMe ? (d.incoming.who || 'this implement') : 'someone else']); if (d.incoming.mine) f.push(['Checked against', d.incoming.mine]); }
-  if (d.addressed) { f.push(['Type', 'Package'], ['To', d.recipient || '?'], ['Sender', d.sender ? `${d.sender.name} (${d.sender.id})` : 'anonymous']); }
-  if (d.sense) { const x = d.sense; if (x.mat) { f.push(['Found', `${matName(x.mat)} (${x.mat})`], ['State', (MATERIALS[x.mat] || {}).state || '?'], ['Kind', x.kind === 'creature' ? 'creature carrying it' : 'object'], ['Size', x.size], ['Distance', x.dist + ' ft']); }
+  if (d.addressed) { f.push(['Type', 'Package'], ['To', (d.recipient || '?') + (d.recipientId ? ` (${d.recipientId})` : '')], ['Sender', d.sender ? `${d.sender.name} (${d.sender.id})` : 'anonymous']); }
+  if (d.entry) f.push(['Picked', `${d.entry.name} (${d.entry.id})`]);
+  if (d.lookup) f.push(['Looking up', d.lookup.id]);
+  if (d.reply) f.push(['Tower reply', d.reply.name ? `${d.reply.id} is ${d.reply.name}` : `${d.reply.id} is unknown to the tower`]);
+  if (d.sense) { const x = d.sense; if (x.mat) { f.push(['Found', x.name ? `${x.name} (${x.mat})` : `${x.mat} (unidentified)`], ['Kind', x.kind === 'creature' ? 'creature carrying it' : 'object'], ['Size', x.size], ['Distance', x.dist + ' ft']); }
     f.push(['By sight', x.bySight ? 'yes' : 'no'], ['By spell', x.bySpell ? `yes (${x.spell})` : 'no']); }
   if (d.id && !d.addressed && !d.incoming) f.push(['Identity', `${d.name} · ${d.race} · age ${d.age}`], ['ID', d.id]);
   return f;
@@ -1174,7 +1185,7 @@ function hopNote(c, p, s, st) {
   const d = s.data || {};
   switch (c.type) {
     case 'idrune': return `Stamped ${d.name} · ${d.id}`;
-    case 'encoder': return `Addressed to ${d.recipient || '?'}${d.sender ? ` from ${d.sender.name} (${d.sender.id})` : ', with no sender'}`;
+    case 'encoder': return `Addressed to ${d.recipient || '?'}${d.recipientId ? ` (${d.recipientId})` : ''}${d.sender ? ` from ${d.sender.name} (${d.sender.id})` : ', with no sender'}`;
     case 'receiver': return d.incoming ? `Heard a ${d.incoming.type} from ${d.incoming.from}` : 'Heard a wave';
     case 'lock': return 'Holder is the bonded owner: passed';
     case 'enable': return 'Gate open (en is live): passed';
@@ -1781,7 +1792,9 @@ function run(board, pressed, ctx, lib) {
         const s0 = one('in'), idS = one('id'); if (!powered(s0)) break;
         if (s0.kind === 'data') { st.state = 'fail'; st.note = 'Needs a powered payload on the in pin (data goes on the id pin)'; break; }
         const s = drawFrom(s0, def.draw); if (!s) break;
-        const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ctx.recipientName || 'recipient' });
+        const toS = one('to'), ent = toS && toS.data && toS.data.entry;
+        const o = clone(s); o.data = Object.assign(o.data || {}, { addressed: true, sender: idS && idS.data ? idS.data : null, recipient: ent ? ent.name : (ctx.recipientName || 'recipient'), recipientId: ent ? ent.id : null });
+        if (toS && !ent) st.warn = 'The to pin has no picked contact on it (wire a Database\'s picked pin)';
         if (idS && idS.hops) o.hops = idS.hops.slice();
         if (!idS || !idS.data) st.warn = 'No sender ID on the id pin: packages go out anonymous and can\'t be returned';
         out.out = pass(o); break;
@@ -1798,6 +1811,7 @@ function run(board, pressed, ctx, lib) {
         const s0 = one('in'); if (!powered(s0)) break;
         if (!ctx.inbound) { st.state = 'off'; st.note = 'Listening: nothing incoming'; break; }
         const o = sig(1, null, 'pulse'); o.src = clone(s0).src; o.trace = clone(s0).trace;
+        if (ctx.inType === 'reply') { const rid = ctx.inReply && ctx.inReply.id ? ctx.inReply.id : (ctx.inReplyId || 'MAT-IRON'); o.data = { reply: { id: rid, name: MATERIALS[rid] ? MATERIALS[rid].name : null } }; out.out = pass(o); st.note = `Heard a tower reply about ${rid}`; break; }
         o.data = { incoming: { type: ctx.inType || 'call', from: ctx.inFrom || 'Saahan', toMe: ctx.inTo !== 'other' } };
         out.out = pass(o); break;
       }
@@ -1815,13 +1829,37 @@ function run(board, pressed, ctx, lib) {
         if (!s.data || !s.data.incoming) { st.state = 'fail'; st.note = 'Only sorts incoming waves'; break; }
         const o = clone(s); if (s.data.incoming.type === 'parcel') out.parcel = pass(o); else out.call = pass(o); break;
       }
+      case 'database': {
+        const sIn = one('in'), lk = one('lookup'), ln = one('learn');
+        const learned = (ctx.live && ctx.live.learned && ctx.live.learned[id]) || [];
+        const all = (p.entries || []).concat(learned.filter(e => !(p.entries || []).some(x => x.id === e.id)));
+        const notes = [];
+        if (powered(sIn) && sIn.kind !== 'data') {
+          if (!all.length) { st.state = 'fail'; st.note = 'The database is empty: add entries in its settings'; }
+          else { const want = ctx.pick && ctx.pick[id], e = all.find(x => x.id === want) || all[0]; st.pickable = all.map(x => ({ id: x.id, name: x.name })); st.picked = e.id;
+            const o = clone(sIn); o.data = Object.assign({}, o.data || {}, { entry: { id: e.id, name: e.name, kind: p.kind } }); o.hops = (sIn.hops || []).slice(); out.picked = pass(o); notes.push(`Picked ${e.name} (${e.id})`); } }
+        const idOf = sg => { const d = sg && sg.data; if (!d) return null; if (d.sense && d.sense.mat) return d.sense.mat; if (d.entry) return d.entry.id; if (d.lookup) return d.lookup.id; if (d.reply) return d.reply.id; return null; };
+        if (ln && ln.data && ln.data.reply) {
+          const r = ln.data.reply;
+          if (r.name) { st.learn = { id: r.id, name: r.name }; const o = clone(ln); const known = all.some(x => x.id === r.id);
+            o.data = Object.assign({}, ln.data, { ident: { id: r.id, name: r.name, kind: p.kind }, sense: { mat: r.id, name: r.name, bySight: false, bySpell: false, kind: 'unknown' } }); out.known = pass(o); notes.push(known ? `Already knew ${r.id} as ${r.name}` : `Learned ${r.id} is ${r.name}`); }
+          else { notes.push(`The tower doesn't know ${r.id} either`); const o = clone(ln); o.data = Object.assign({}, ln.data, { lookup: { id: r.id, kind: p.kind, failed: true } }); out.unknown = pass(o); } }
+        else if (lk && powered(lk)) {
+          const key = idOf(lk);
+          if (!key) { st.state = 'fail'; st.note = 'Nothing to look up: the lookup pin needs a packet with an ID (from a sensor, a pick or a reply)'; break; }
+          const e = all.find(x => x.id === key), o = clone(lk);
+          if (e) { o.data = Object.assign({}, lk.data, { ident: { id: e.id, name: e.name, kind: p.kind } }); if (o.data.sense) o.data.sense = Object.assign({}, o.data.sense, { name: e.name }); out.known = pass(o); notes.push(`Looked up ${key}: ${e.name}`); }
+          else { o.data = Object.assign({}, lk.data, { lookup: { id: key, kind: p.kind } }); out.unknown = pass(o); notes.push(`Looked up ${key}: not in this database`); } }
+        if (notes.length) st.note = notes.join('; '); else if (st.state !== 'fail') { st.state = 'off'; st.note = `${all.length} entr${all.length === 1 ? 'y' : 'ies'}${learned.length ? ` (${learned.length} learned this run)` : ''}`; }
+        break;
+      }
       case 'pktprobe': { const s = one('in'); if (!powered(s)) break; const o = clone(s); out.out = pass(o);
         st.note = s.data ? 'Packet: ' + (packetFields(s.data).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'no readable fields') : 'No packet on this line (plain mana or a signal)'; break; }
       case 'pktfilter': {
         const s = one('in'); if (!powered(s)) break;
         if (!s.data) { st.state = 'fail'; st.note = 'No packet on this line to check'; break; }
         const d = s.data, inc = d.incoming, want = String(p.value || '').trim().toLowerCase();
-        const sx = d.sense, SF = { material: sx && sx.mat ? [sx.mat, matName(sx.mat)] : null, state: sx && sx.mat ? (MATERIALS[sx.mat] || {}).state : null, kind: sx ? sx.kind : null, size: sx ? sx.size : null, sight: sx ? (sx.bySight ? 'yes' : 'no') : null, spell: sx ? (sx.bySpell ? 'yes' : 'no') : null };
+        const sx = d.sense, SF = { material: sx && sx.mat ? (sx.name ? [sx.mat, sx.name] : [sx.mat]) : null, state: sx && sx.mat && sx.name ? (MATERIALS[sx.mat] || {}).state : null, kind: sx ? sx.kind : null, size: sx ? sx.size : null, sight: sx ? (sx.bySight ? 'yes' : 'no') : null, spell: sx ? (sx.bySpell ? 'yes' : 'no') : null };
         if (p.field in SF) { const v = SF[p.field], vals = Array.isArray(v) ? v : [v], hitS = vals.some(x => x != null && String(x).toLowerCase() === want), o = clone(s), shown = Array.isArray(v) ? v[1] : v;
           if (hitS) { out.pass = pass(o); st.note = `${p.field[0].toUpperCase() + p.field.slice(1)} is ${shown}: out through pass`; } else { out.other = pass(o); st.note = `${p.field[0].toUpperCase() + p.field.slice(1)} is ${shown == null ? 'not known (no sensor find)' : shown}, not ${p.value}: out through other`; } break; }
         const val = p.field === 'type' ? (inc ? inc.type : d.addressed ? 'package' : 'identity') : p.field === 'from' ? (inc ? inc.from : d.sender ? d.sender.name : d.name) || '' : (inc ? (inc.toMe ? 'me' : 'someone else') : d.recipient) || '';
@@ -1960,6 +1998,15 @@ function resolve(s, comp, p, ctx, lib, board) {
   if (comp.type === 'gripframe') {
     if (s.kind !== 'data' && mana <= 0) return fail('No power reaches the frame');
     return fail('The frame needs a Phial of Strength, Dexterity or Constitution before it');
+  }
+  if (s.data && (s.data.ident || s.data.lookup || s.data.reply || s.data.entry) && (comp.type === 'display' || comp.type === 'uplink' || comp.type === 'antenna')) {
+    const d = s.data, lab = k => k === 'materials' ? 'Material' : k === 'contacts' ? 'Contact' : 'Record';
+    if (comp.type === 'display') {
+      const msg = d.ident ? `${lab(d.ident.kind)}: ${d.ident.name} (${d.ident.id})` : d.lookup ? (d.lookup.failed ? `${d.lookup.id}: unknown, not even the tower knows it` : `Unknown ${d.lookup.id}: asking the tower…`) : d.reply ? (d.reply.name ? `Tower: ${d.reply.id} is ${d.reply.name}` : `Tower: ${d.reply.id} is unknown`) : `Selected: ${d.entry.name} (${d.entry.id})`;
+      R.title = msg; R.text = `The Display Crystal shows "${msg}".`;
+      return R;
+    }
+    if (d.lookup && !d.lookup.failed) { R.title = 'Tower lookup sent'; R.text = `Asks the tower network what ${d.lookup.id} is. The answer comes back as an incoming wave${ctx.live ? ' next round' : ' (set Incoming to a tower reply to test it)'}.`; R.lookup = { id: d.lookup.id }; R.stats = { range: comp.type === 'antenna' ? 'about 1 mile' : 'tower network', target: 'the nearest tower' }; return R; }
   }
   if (s.data && s.data.incoming) {
     const inc = s.data.incoming, it = ITEMS[ctx.item] || ITEMS.letter;
@@ -2291,6 +2338,7 @@ function Live(board, ctx, lib) {
   this.lib = lib || []; this.starved = {};
   this.board = flatten(board, this.lib); this.ctx = cleanCtx(ctx);
   this.used = { run: 0, cast: 0, wielder: 0, free: 0 };   // mana spent: running parts, spells from stored mana, and SP the wielder paid
+  this.learned = {}; this.pending = []; this.events = [];
   this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.frozenCool = {};
   this.t = 0; this.dragonHeat = {}; this.cooled = {}; this.cooledBy = {}; this.phase = {}; this.fires = {}; this.lastFire = {}; this.runT = {}; this.held = {}; this.dropped = {}; this.upkeepPaid = {}; this.lastAdd = {}; this.store = {}; this.heat = {}; this.cracked = {}; this.flow = {}; this.inRate = {}; this.vent = {}; this.hotRate = {};
   for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = +p.grade * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
@@ -2418,11 +2466,13 @@ Live.prototype.step = function (dt) {
   // splitter: forward in its own branch above handled by send() via generic outs
   for (const w of this.board.wires) this.flow[w.id] = (sent[w.id] || 0) / dt;
   this.t += dt;
+  if (this.pending.length) { const due = this.pending.filter(x => x.due <= this.t + 1e-6); this.pending = this.pending.filter(x => x.due > this.t + 1e-6);
+    for (const x of due) { const save = this.ctx; this.ctx = Object.assign({}, save, { inType: 'reply', inReply: { id: x.id } }); let f = null; try { f = this.fire('__in', this.lib); } finally { this.ctx = save; } if (f) this.events.push({ t: this.t, name: `Tower reply about ${x.id}`, results: f.results, run: f.run }); } }
 };
 // Fire one trigger using the live charge; empties the capacitors and cores it drew from.
 Live.prototype.fire = function (swId, lib) {
   const tripped = {}; for (const k in this.tripT) { const c = this.board.comps.find(x => x.id === k); if (c && this.t - this.tripT[k] < +cleanParams('breaker', c.params).reset) tripped[k] = true; }
-  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped } });
+  const ctx = Object.assign({}, this.ctx, { live: { store: this.store, held: this.held, heat: this.heat, counts: this.counts, seq: this.seq, tripped, learned: this.learned } });
   for (const id in this.cracked) if (this.cracked[id]) return { results: [{ ok: false, title: 'Cracked', fail: `${COMP[(this.board.comps.find(c => c.id === id) || {}).type || 'cap'].name} is cracked from heat. Reset the live run to repair it.` }], sources: {} };
   const an = analyse(this.board, ctx, lib);
   const f = an.fns.find(x => x.id === swId); if (!f) return null;
@@ -2430,6 +2480,7 @@ Live.prototype.fire = function (swId, lib) {
   for (const c of this.board.comps) { const st = f.run.status[c.id] || {}, ps = an.passive.status[c.id] || {};
     if (c.type === 'counter' || c.type === 'sequencer') { const map = c.type === 'counter' ? this.counts : this.seq; if (st.reset) map[c.id] = 0; else if (st.counted && !ps.counted) map[c.id] = (map[c.id] || 0) + 1; }
     if (c.type === 'breaker' && st.tripped) this.tripT[c.id] = this.t;
+    if (c.type === 'database' && st.learn) { const L = this.learned[c.id] = this.learned[c.id] || []; if (!L.some(e => e.id === st.learn.id) && !(cleanParams('database', c.params).entries || []).some(e => e.id === st.learn.id)) L.push({ id: st.learn.id, name: st.learn.name, notes: 'learned this run' }); }
     if ((c.type === 'psensor' || c.type === 'csensor' || c.type === 'ssensor') && st.scanned && !ps.scanned) { this.heat[c.id] = (this.heat[c.id] || 0) + (st.scanHeat || 0); if (this.heat[c.id] >= CRACK_AT) this.cracked[c.id] = this.t; } }
   const before = Object.values(this.store).reduce((a, v) => a + (v || 0), 0);
   const pre = Object.assign({}, this.store);
@@ -2452,6 +2503,7 @@ Live.prototype.fire = function (swId, lib) {
     const over = this.store[r.slotId] - capM;
     if (over > 1e-6) { this.store[r.slotId] = capM; this.heat[r.slotId] = (this.heat[r.slotId] || 0) + over; if (this.heat[r.slotId] >= CRACK_AT) this.cracked[r.slotId] = this.t; }
   }
+  for (const r of f.results) if (r.ok && r.lookup && this.board.comps.some(c => c.type === 'receiver')) this.pending.push({ due: (Math.floor(this.t / 6 + 1e-9) + 1) * 6, id: r.lookup.id });   // answered by the end of this round
   { const gained = [...new Set(f.results.filter(r => r.slotId && (this.store[r.slotId] || 0) > (pre[r.slotId] || 0) + 1e-6 && (this.board.comps.find(x => x.id === r.slotId) || {}).type === 'ccell').map(r => r.slotId))];
     if (gained.length > 1) { const h = MULTI_HEAT * (gained.length - 1); for (const id of gained) { this.heat[id] = (this.heat[id] || 0) + h; if (this.heat[id] >= CRACK_AT) this.cracked[id] = this.t; }
       this.multiHeat = { t: this.t, n: gained.length, heat: h, ids: gained }; } }
