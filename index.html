@@ -455,6 +455,7 @@ const ATT_EL = { charged: 'lightning', frozen: 'cold', heated: 'fire' };
 const ATT_SPELLS = { charged: [], frozen: [], heated: [] };   // attuned mana can't shape any spell from a Spell Matrix
 const ATT_RUNES = { charged: ['discharge'], frozen: ['frostrune'], heated: ['flamerune'] };   // each attunement has exactly one output
 const ATT_OUT = { charged: 'Discharge Rune', frozen: 'Frost Rune, Active Cooler, Cryo Lock or Cooling Support', heated: 'Flame Rune or Warming Support' };
+const CELL_ATT_LOSS = 0.5, CELL_ATT_DRAIN = 1;   // a Mana Cell holding attuned mana: half of what comes in turns to heat, and the store drains 1 mana/s as heat
 const UNSTABLE_AFTER = 60;   // s: a Charge Cell holding attuned (dragon) mana leaks it after this long unless a Cryo Lock holds it
 const SUPPORT_DRAW = { attuned: 0.05, plain: 0.15 };  // mana/s for Warming / Cooling Support
 const CRYO_DRAW = 0.05;       // mana/s of frozen mana a Cryo Lock uses
@@ -923,7 +924,7 @@ const INFO = {
   },
   battery: {
     short: "Banks mana slowly and releases it quickly.",
-    desc: "Stores mana as spell points and feeds it back out as fast as the parts after it can take it, up to its output limit. It lets a slow source, such as a crystal, refill a capacitor in seconds. Storage this size is rare and expensive. Mana that arrives while it is full turns to heat.",
+    desc: "Stores mana as spell points and feeds it back out as fast as the parts after it can take it, up to its output limit. It lets a slow source, such as a crystal, refill a capacitor in seconds. Storage this size is rare and expensive. Mana that arrives while it is full turns to heat. Attuned mana from a dragon system is unstable in a Mana Cell: half of what comes in turns to heat, and what it holds drains away at 1 mana/s as heat. A Cryo Lock cannot hold it.",
     pins: {"in": "Mana to store.", "cool": "Joins a cooling line, from an Active Cooler or Cooling Junction.", "out": "Stored mana, released on demand up to the output limit."},
   },
   core: {
@@ -1198,7 +1199,7 @@ const INFO = {
   },
   cryolock: {
     short: "Holds attuned charges steady so they do not leak away.",
-    desc: "Stored dragon mana is unstable: a Charge Cell holding it leaks the charge a minute after filling. A Cryo Lock runs on a steady 0.05 mana/s of frozen mana and holds steady every Charge Cell on its cooling line.",
+    desc: "Stored dragon mana is unstable: a Charge Cell holding it leaks the charge a minute after filling. A Cryo Lock runs on a steady 0.05 mana/s of frozen mana and holds steady every Charge Cell on its cooling line, freezing the charge it already has. It cannot hold a Mana Cell.",
     pins: {"in": "A steady line of frozen mana.", "lock": "Joins the cooling line of the Charge Cells to hold."},
   },
   cjunction: {
@@ -1885,6 +1886,9 @@ function run(board, pressed, ctx, lib) {
         let fill = 0, coreSP = 0; for (const x of ins.in) { if (x.kind === 'charge') fill += x.regen; else if (x.stored) coreSP += x.stored; }
         const o = clone(s); o.kind = 'charge'; o.mana = 1; o.regen = +p.flow; o.stored = 0; o.bank = +p.cap + coreSP; o.bankFill = fill; o.src = Object.assign({}, s.src, { [id]: 1 });
         if (ctx.live && ctx.live.store && ctx.live.store[id] != null) o.bank = Math.max(1e-6, ctx.live.store[id] / MANA_PER_SP);
+        { const ess = { el: [], mods: {} }; inheritEssence(id, ess);
+          if (ess.attune) { st.attunedCell = ess.attune; fill *= 1 - CELL_ATT_LOSS; o.bankFill = fill;
+            st.warn = `Holds ${ess.attune} mana, which is unstable in storage: half of what comes in turns to heat, and what it holds drains away at ${CELL_ATT_DRAIN} mana/s as heat. A Cryo Lock cannot hold a Mana Cell`; } }
         sources[id] = { kind: 'battery', cap: +p.cap, flow: +p.flow, fill };
         if (!fill && !coreSP) { st.state = 'fail'; st.note = 'Nothing charges this cell'; break; }
         out.out = pass(o); break;
@@ -2805,7 +2809,7 @@ function Live(board, ctx, lib) {
   this.board = flatten(board, this.lib); this.ctx = cleanCtx(ctx);
   this.used = { run: 0, cast: 0, wielder: 0, free: 0 };   // mana spent: running parts, spells from stored mana, and SP the wielder paid
   this.learned = {}; this.pending = []; this.events = [];
-  this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.frozenCool = {};
+  this.counts = {}; this.seq = {}; this.tripT = {}; this.unstable = {}; this.attCell = {}; this.frozenCool = {};
   this.t = 0; this.dragonHeat = {}; this.cooled = {}; this.cooledBy = {}; this.phase = {}; this.fires = {}; this.lastFire = {}; this.runT = {}; this.held = {}; this.dropped = {}; this.upkeepPaid = {}; this.lastAdd = {}; this.store = {}; this.heat = {}; this.cracked = {}; this.flow = {}; this.inRate = {}; this.vent = {}; this.hotRate = {};
   for (const c of cleanBoard(this.board).comps) { const p = cleanParams(c.type, c.params); if (c.type === 'core') this.store[c.id] = coreSP(p) * MANA_PER_SP; if (c.type === 'slot' || c.type === 'ccell') this.store[c.id] = 0; if (c.type === 'cap' || c.type === 'battery') this.store[c.id] = this.capacity(c); }
 }
@@ -2814,7 +2818,7 @@ Live.prototype.graph = function () {
   // running costs of clocks and modules come from a static run of the board
   this.rate = {}; this.starved = this.starved || {}; this.items = {}; this.up = {}; this.spellOf = {}; this.autoHold = {};
   try { const r = run(this.board, {}, Object.assign({}, this.ctx), this.lib); for (const x of r.costs) if (x.id) { const c = this.board.comps.find(q => q.id === x.id); if (c && (c.type === 'clock' || c.type === 'module' || c.type === 'coil' || c.type === 'phial' || c.type === 'warmsup' || c.type === 'coolsup' || c.type === 'cryolock')) this.rate[x.id] = (this.rate[x.id] || 0) + x.rate; if (c && c.type === 'module') this.items[x.id] = x.items || []; }
-    this.unstable = {}; this.frozenCool = {}; this.scanRate = {}; for (const [cid, st] of Object.entries(r.status)) { if (st.unstable) this.unstable[cid] = st.unstable; if (st.frozen) this.frozenCool[cid] = true; if (st.steady && st.scanHeat) this.scanRate[cid] = st.scanHeat / 6; }
+    this.unstable = {}; this.attCell = {}; this.frozenCool = {}; this.scanRate = {}; for (const [cid, st] of Object.entries(r.status)) { if (st.unstable) this.unstable[cid] = st.unstable; if (st.attunedCell) this.attCell[cid] = st.attunedCell; if (st.frozen) this.frozenCool[cid] = true; if (st.steady && st.scanHeat) this.scanRate[cid] = st.scanHeat / 6; }
     for (const [cid, st] of Object.entries(r.status)) if (st.up != null) { this.up[cid] = st.up; this.spellOf[cid] = st.spell; if (st.autoHold) this.autoHold[cid] = true; } } catch (e) {}
   const b = cleanBoard(this.board), comps = {}; b.comps.forEach(c => comps[c.id] = c);
   this.crystal = firstCrystal(b);
@@ -2902,7 +2906,9 @@ Live.prototype.step = function (dt) {
       if ((t === 'slot' || t === 'ccell') && p.decay && p.decay !== 'none' && this.store[id] > 0 && this.t - (this.lastAdd[id] || 0) > +p.decay) this.store[id] = 0;
       if (t === 'ccell' && this.unstable[id] && this.store[id] > 0 && this.t - (this.lastAdd[id] || 0) > UNSTABLE_AFTER) { this.store[id] = 0; this.leaked = this.leaked || {}; this.leaked[id] = this.t; } }
     else if (t === 'battery') {
-      const room = this.capacity(c) - this.store[id]; const take = Math.min(room, I); this.store[id] += take; extra = I - take;
+      const att = this.attCell && this.attCell[id]; const keep = att ? I * (1 - CELL_ATT_LOSS) : I;
+      const room = this.capacity(c) - this.store[id]; const take = Math.min(room, keep); this.store[id] += take; extra = I - take;
+      if (att && this.store[id] > 0) { const d = Math.min(this.store[id], CELL_ATT_DRAIN * dt); this.store[id] -= d; extra += d; }
       const want = kids(id, 'out').reduce((a, w) => a + Math.min(dem[w.to[0]] || 0, 1e6), 0);
       const out = Math.min(this.store[id], +p.flow * dt, want * dt); this.store[id] -= out; send(id, 'out', out, true);
     }
